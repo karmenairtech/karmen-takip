@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "107";
+const APP_V = "108";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -8255,7 +8255,7 @@ const TK_DUR = { taslak: ["Taslak", "var(--ink-3)"], gonderildi: ["Gönderildi",
 const TK_TESLIM = ["Fabrika teslim", "Şantiye teslim", "Kargo ile", "Nakliye alıcıya ait"];
 const TK_NOT_TR = ["Sözleşme Temsile Yetkili Kişi veya Kişilerce Kaşelenip İmzalanmadıkça Dikkate Alınmaz.", "Sözleşme Kapsamında Doğacak İhtilaflarda KONYA Mahkemeleri ve İcra Daireleri Yetkilidir. Ürün İadesi İşlemlerinde, 4822 Sayılı Kanun ile Değişik 4077 Sayılı Tüketicinin Korunması Hakkında Kanun Şartları Uygulanır.", "Ödeme karşılıklı görüşülecektir.", "6698 Sayılı K.V.K.K. (Kişisel Verilerin Korunması Kanunu) Kapsamındaki Tüm Maddeler Geçerlidir.", "Nakliye ve Kargo alıcıya aittir.", "Fiyatlarımız döviz bazında olup GARANTİ BANKASI kuru baz alınmaktadır.", "Ödeme karşılıklı görüşülecek ve ödeme netleştikten sonra imalata başlanılacaktır.", "İmalatını yaptığımız ürünlerimiz TSE K 542 standardına uygundur."];
 const TK_NOT_EN = ["The contract is not valid unless stamped and signed by the authorized person(s).", "KONYA Courts and Enforcement Offices are authorized for disputes arising under this contract. Product returns are subject to Consumer Protection Law No. 4077 as amended by Law No. 4822.", "Payment terms are subject to mutual agreement.", "All provisions of Personal Data Protection Law No. 6698 (KVKK) apply.", "Freight and courier costs belong to the buyer.", "Our prices are in foreign currency; GARANTİ BANK exchange rate is taken as basis.", "Payment terms will be agreed mutually and production starts after payment is finalized.", "Our manufactured products comply with TSE K 542 standard."];
-const TK_FIRMA = { unvan: "BİRKAN KILIÇ KAR-MEN AIRTECH", adres: "Fevzi Çakmak Mah. 10727 Sk. No:10 Konsan Sanayi Sitesi Karatay / KONYA", tel: "0332 346 08 39 · 0538 762 72 38", eposta: "menfez@kar-men.com.tr · muhasebe@kar-men.com.tr", web: "www.kar-men.com.tr", vd: "Selçuk V.D.",
+const TK_FIRMA = { unvan: "KAR-MEN AIRTECH", adres: "Fevzi Çakmak Mah. 10727 Sk. No:10 Konsan Sanayi Sitesi Karatay / KONYA", tel: "0332 346 08 39 · 0538 762 72 38", eposta: "menfez@kar-men.com.tr · muhasebe@kar-men.com.tr", web: "www.kar-men.com.tr", vd: "Selçuk V.D.",
   iban: ["GARANTİ BANKASI | TR88 0006 2000 7900 0006 2942 70 | TL", "ZİRAAT BANKASI | TR56 0001 0021 9770 7258 9450 04 | TL", "VAKIF BANKASI | TR88 0001 5001 5800 7323 5940 00 | TL", "VAKIF BANKASI | TR96 0001 5001 5804 8023 5395 50 | USD", "GARANTİ BANKASI | TR57 0006 2000 7900 0009 0895 92 | USD", "ZİRAAT BANKASI | TR29 0001 0021 9770 7258 9450 05 | USD"].join("\n") };
 const TK_FIRMA_V = 2;   // firma bilgisi bu sürümle güncellendi; eski kayıtlı bilgi yerine yeni varsayılan kullanılır
 const firmaIban = FI => String(FI.iban || "").split("\n").map(l => l.split("|").map(x => x.trim())).filter(r => r[0] || r[1]).map(([banka, iban, pb]) => ({ banka: banka || "", iban: iban || "", pb: pb || "" }));
@@ -8271,7 +8271,8 @@ function pdfIbanBlok(x, X0, Y0, w, FI, o = {}) {
   x.restore(); return h;
 }
 // Eski kayıtlı firma bilgisinde "Kar-Men Mühendislik" geçiyorsa "Kar-Men Airtech" olarak gösterilir
-const tkFirmaAd = F => { const r = v => typeof v === "string" ? v.replace(/KAR-?MEN\s+M[ÜU]HEND[İI]SL[İI]K/g, "KAR-MEN AIRTECH").replace(/Kar-?Men\s+M[üu]hendislik/gi, "Kar-Men Airtech") : v; return Object.fromEntries(Object.entries(F).map(([k, v]) => [k, r(v)])); };
+// Unvanın başındaki "BİRKAN KILIÇ" kaldırılır (kayıtlı ayarda olsa da): teklif, sipariş ve sevk PDF'lerinde yalnızca KAR-MEN AIRTECH yazar
+const tkFirmaAd = F => { const r = v => typeof v === "string" ? v.replace(/^\s*B[İIıi]RKAN\s+K[İIıi]L[İIıi][ÇCçc]\s*[-–·,]?\s*/i, "").replace(/KAR-?MEN\s+M[ÜU]HEND[İI]SL[İI]K/g, "KAR-MEN AIRTECH").replace(/Kar-?Men\s+M[üu]hendislik/gi, "Kar-Men Airtech") : v; return Object.fromEntries(Object.entries(F).map(([k, v]) => [k, r(v)])); };
 const tkCfg = () => { const c = SP.cfg || {}; return { notTR: c.tkNotTR != null ? c.tkNotTR : TK_NOT_TR.join("\n"), notEN: c.tkNotEN != null ? c.tkNotEN : TK_NOT_EN.join("\n"), firma: tkFirmaAd({ ...TK_FIRMA, ...(c.tkFirmaV >= TK_FIRMA_V ? c.tkFirma || {} : {}) }), gecerlilik: Number(c.tkGecerlilik) || 15, teslimSure: c.tkTeslimSure || "20 gün", kase: c.tkKase !== false }; };
 const tkDurum = t => t.durum === "gonderildi" && t.tarih && t.gecerlilik && dnum(t.tarih) + Number(t.gecerlilik) < dnum(TODAY) ? "suresi" : t.durum;
 const tkAcik = t => ["taslak", "gonderildi", "onaylandi"].includes(tkDurum(t));
