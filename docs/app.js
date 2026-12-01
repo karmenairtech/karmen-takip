@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "106";
+const APP_V = "107";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10117,7 +10117,7 @@ function renderMH() {
   const v = $("#mhView"), A = mhSatirlar(), B = A.filter(r => !r.fat), ay = TODAY.slice(0, 7), fg = mhFiyatGor();
   const buAy = A.filter(r => r.fat && String(r.fat.tarih || "").slice(0, 7) === ay), eski = B.reduce((m, r) => !m || String(r.x.tarih) < m ? String(r.x.tarih) : m, "");
   const gun = eski ? Math.round((dnum(TODAY) - dnum(eski))) : 0;
-  $("#mhKpis").innerHTML = [["Fatura bekleyen", B.length, `${new Set(B.map(r => r.s.id)).size} siparişte sevk edilmiş kalem`, B.length ? "bad" : "ok"],
+  $("#mhKpis").innerHTML = [["Fatura bekleyen", B.length, `${new Set(B.map(r => r.s.id)).size} siparişte sevk edilmiş kalem${(n => n ? ` · ${n} siparişte sevk bekleyen kalem` : "")([...new Set(A.map(r => r.s.id))].filter(id => { const s = SP.list.find(z => z.id === id); return s && s.durum !== "iptal" && mhSevkBekleyen(id).length; }).length)}`, B.length ? "bad" : "ok"],
     ["Bekleyen tutar", fg ? moneyR(B.reduce((a, r) => a + mhTL(r), 0)) : "—", fg ? "KDV hariç, TL karşılığı" : "Fiyat görme yetkiniz yok", ""],
     ["Bu ay faturalanan", buAy.length, fg ? moneyR(buAy.reduce((a, r) => a + mhTL(r), 0)) + " KDV hariç" : "kalem", ""],
     ["En eski bekleyen", eski ? gun + " gün" : "—", eski ? "Sevk tarihi " + fmtS(eski) : "Bekleyen yok", gun > 7 ? "bad" : ""],
@@ -10126,10 +10126,20 @@ function renderMH() {
   if (!SP.ready) { v.innerHTML = '<div class="empty"><h3>Yükleniyor</h3></div>'; return; }
   const F = MH.Fl, sipL = [...new Map(A.filter(r => !F.c || r.s.cariId === F.c).map(r => [r.s.id, r.s])).values()].sort((a, b) => String(b.no).localeCompare(String(a.no), "tr", { numeric: true }));
   if (F.sp && !sipL.some(x => x.id === F.sp)) F.sp = "";
-  const R = mhFiltre(A), musteriler = [...new Map(A.map(r => [r.s.cariId, r.s.cariAd])).entries()].filter(([id]) => id).sort((a, b) => String(a[1]).localeCompare(String(b[1]), "tr"));
+  const R = mhFiltre(A), q = araFold(F.q), musteriler = [...new Map(A.map(r => [r.s.cariId, r.s.cariAd])).entries()].filter(([id]) => id).sort((a, b) => String(a[1]).localeCompare(String(b[1]), "tr"));
   MH.sec.forEach(id => { if (!R.some(r => r.id === id && !r.fat)) MH.sec.delete(id); });
   const topNet = R.reduce((a, r) => a + mhTL(r), 0), fatYetki = can("mh.fatura");
   const GM = new Map(); R.forEach(r => { let g = GM.get(r.s.id); if (!g) GM.set(r.s.id, g = { id: r.s.id, L: [], T: [] }); g.L.push(r); });
+  if (F.d !== "kesildi") {   // kısmi sevk: sevk edilmiş kalemleri faturalansa da kalan kalemleri olan sipariş "fatura bekleyenler"de kalır
+    const AS = new Map(); A.forEach(r => { let x = AS.get(r.s.id); if (!x) AS.set(r.s.id, x = { s: r.s, T: [] }); x.T.push(r); });
+    AS.forEach(({ s, T }, id) => {
+      if (GM.has(id) || s.durum === "iptal" || (F.c && s.cariId !== F.c) || (F.sp && id !== F.sp)) return;
+      if ((F.t1 || F.t2) && !T.some(r => (!F.t1 || String(r.x.tarih || "") >= F.t1) && (!F.t2 || String(r.x.tarih || "") <= F.t2))) return;
+      const SB = mhSevkBekleyen(id); if (!SB.length) return;
+      if (q && !q.split(" ").every(w => araFold([s.no, s.cariAd, s.proje && s.proje.ad, s.musteriSipNo, ...SB.map(b => (b.k.kod || "") + " " + (b.k.ad || ""))].join(" ")).includes(w))) return;
+      GM.set(id, { id, L: [], T: [], s });
+    });
+  }
   A.forEach(r => { const g = GM.get(r.s.id); if (g) g.T.push(r); });
   const G = [...GM.values()], bekR = R.filter(r => !r.fat), acik = g => MH.ac.has(g.id) || ((G.length === 1 || !!F.sp) && !MH.kp.has(g.id)), hepAcik = G.length > 0 && G.every(acik);
   const grTutar = L => { const m = {}; let top = false, yok = false; L.forEach(r => { if (r.net != null) m[r.pb || "TRY"] = (m[r.pb || "TRY"] || 0) + r.net; else if (r.toplu) top = true; else yok = true; }); const p = Object.entries(m).map(([pb, t]) => money(t, pb)); const tl = Object.entries(m).filter(([pb]) => pb !== "TRY"), tlT = tl.length && tl.every(([pb]) => saKur(pb)) ? ` <span class="mhgtl">≈ ${money(Object.entries(m).reduce((a, [pb, t]) => a + saTRY(t, pb), 0), "TRY")}</span>` : ""; if (top) p.push("toplu fiyat"); return p.length ? p.join(" + ") + tlT : yok ? "fiyat yok" : "—"; };
@@ -10141,17 +10151,17 @@ function renderMH() {
       <input class="f" id="mhQ" type="search" placeholder="Sipariş, ürün, irsaliye, fatura no…" value="${esc(F.q)}" aria-label="Ara"></div>
       <div class="filters"><span class="sortinfo">${R.length} kalem${fg && topNet ? " · " + moneyR(topNet) + " KDV hariç" : ""}</span>${F.t1 === TODAY && F.t2 === TODAY ? '<button type="button" class="btn ghost sm" id="mhTum">Tüm tarihler</button>' : '<button type="button" class="btn ghost sm" id="mhBg">Bugün</button>'}${F.d !== "bekleyen" || F.c || F.sp || F.q ? '<button type="button" class="btn ghost sm" id="mhR">Temizle</button>' : ""}</div></div>
     ${MH.sec.size && fatYetki ? `<div class="mhbulk"><b>${MH.sec.size} kalem seçildi</b><span class="note">${fg ? moneyR(R.filter(r => MH.sec.has(r.id)).reduce((a, r) => a + mhTL(r), 0)) + " KDV hariç" : ""}</span><button type="button" class="btn ghost sm" id="mhSx">Seçimi kaldır</button><button type="button" class="btn sm" id="mhSf">FATURA KESİLMİŞTİR</button></div>` : ""}
-    ${R.length ? `<div class="mhgbar"><span class="note">${G.length} sipariş · ${R.length} kalem</span>${fatYetki && bekR.length ? `<label class="mhgall"><input type="checkbox" id="mhAll"${bekR.every(r => MH.sec.has(r.id)) ? " checked" : ""}> Fatura bekleyenlerin tümünü seç</label>` : ""}<button class="btn sm" id="mhGT" type="button">${hepAcik ? "Tümünü kapat" : "Tümünü aç"}</button></div>
-      <div class="mhgl">${G.slice(0, 200).map(g => { const ac = acik(g), bk = g.L.filter(r => !r.fat), tb = g.T.filter(r => !r.fat), tk = g.T.filter(r => r.fat), ks = tk.length, s0 = g.L[0].s;
-        return `<section class="mhg${ac ? " on" : ""}${!tb.length ? " mhgok" : ""}" style="--stripe:${!tb.length ? "var(--k-fabrikada)" : ks ? "var(--k-uretim,#2f6fed)" : "var(--k-gec)"}">
+    ${G.length ? `<div class="mhgbar"><span class="note">${G.length} sipariş · ${R.length} kalem</span>${fatYetki && bekR.length ? `<label class="mhgall"><input type="checkbox" id="mhAll"${bekR.every(r => MH.sec.has(r.id)) ? " checked" : ""}> Fatura bekleyenlerin tümünü seç</label>` : ""}<button class="btn sm" id="mhGT" type="button">${hepAcik ? "Tümünü kapat" : "Tümünü aç"}</button></div>
+      <div class="mhgl">${G.slice(0, 200).map(g => { const ac = acik(g), bk = g.L.filter(r => !r.fat), tb = g.T.filter(r => !r.fat), tk = g.T.filter(r => r.fat), ks = tk.length, s0 = g.s || g.L[0].s, sbN = mhSevkBekleyen(g.id).length, g0 = g.L[0] || g.T[0];
+        return `<section class="mhg${ac ? " on" : ""}${!tb.length && !sbN ? " mhgok" : ""}" style="--stripe:${!tb.length && !sbN ? "var(--k-fabrikada)" : ks ? "var(--k-uretim,#2f6fed)" : "var(--k-gec)"}">
         <div class="mhgh" role="button" tabindex="0" aria-expanded="${ac}" data-mhg="${esc(g.id)}">
           <span class="mhgc" aria-hidden="true">${ac ? "▾" : "▸"}</span>
           ${fatYetki ? (bk.length ? `<input type="checkbox" data-mhgs="${esc(g.id)}" aria-label="Siparişin fatura bekleyen kalemlerini seç"${bk.every(r => MH.sec.has(r.id)) ? " checked" : ""}>` : "<span></span>") : ""}
           <div class="mhgt"><b class="num">${esc(s0.no || "—")}</b>${mhCp(`${s0.tarih ? fmtS(s0.tarih) : ""} tarihli ${s0.no || ""} numaralı sipariştir.`.trim(), "Sipariş açıklamasını kopyala")} <b>${esc(s0.cariAd || "—")}</b>${s0.proje && s0.proje.ad ? `<div class="desc">${esc(s0.proje.ad)}</div>` : ""}</div>
-          <div class="mhgs">${tb.length ? `<span class="kst" style="--tc:var(--k-gec)">${mhBirlestir(tb).length} kalem fatura bekliyor</span>` : ""}${ks ? `<span class="kst" style="--tc:var(--k-fabrikada)">${mhBirlestir(tk).length} kalem fatura kesildi</span>` : ""}<span class="note">${g.T.length} sevk · son sevk ${fmtS(g.L[0].x.tarih)}</span>${(() => { const n = mhSevkBekleyen(g.id).length; return n ? `<span class="kst" style="--tc:var(--ink-3)">${n} kalem henüz sevk edilmedi</span>` : ""; })()}</div>
+          <div class="mhgs">${tb.length ? `<span class="kst" style="--tc:var(--k-gec)">${mhBirlestir(tb).length} kalem fatura bekliyor</span>` : ""}${ks ? `<span class="kst" style="--tc:var(--k-fabrikada)">${mhBirlestir(tk).length} kalem fatura kesildi</span>` : ""}<span class="note">${g.T.length} sevk · son sevk ${fmtS(g0.x.tarih)}</span>${(() => { const n = mhSevkBekleyen(g.id).length; return n ? `<span class="kst" style="--tc:var(--ink-3)">${n} kalem henüz sevk edilmedi</span>` : ""; })()}</div>
           <div class="mhgm num">${!fg ? "" : `${tb.length ? `<div><small>Bekleyen</small> <b>${grTutar(tb)}</b></div>` : ""}${ks ? `<div class="note"><small>Kesilen</small> ${grTutar(tk)}</div>` : ""}`}</div>
         </div>
-        ${ac ? `<div class="ledger mhled" role="table"><div class="lhead" role="row"><div></div><div>Sevk tarihi / irsaliye</div><div>Ürün</div><div>Miktar</div><div>Tutar</div><div>Durum</div></div>
+        ${ac ? `${g.L.length ? "" : `<p class="note mhsbn">Sevk edilmiş kalemlerin faturası kesildi${ks ? ` (${mhBirlestir(tk).length} kalem · “Fatura kesilenler”de görünür)` : ""}. Kalan kalemler sevk edilince faturaya düşer.</p>`}<div class="ledger mhled" role="table"${g.L.length ? "" : " hidden"}><div class="lhead" role="row"><div></div><div>Sevk tarihi / irsaliye</div><div>Ürün</div><div>Miktar</div><div>Tutar</div><div>Durum</div></div>
       ${mhBirlestir(g.L).map(m => { const r = m.r0, cok = m.L.length > 1, nb = m.birim != null ? m.birim * (1 - m.isk / 100) : null, secili = m.ids.every(id => MH.sec.has(id));
         return `<div class="row${m.fat ? " mhok" : ""}" role="row" tabindex="0" data-mh="${esc(r.id)}" style="--stripe:${m.fat ? "var(--k-fabrikada)" : "var(--k-gec)"}">
         <div>${fatYetki && !m.fat ? `<input type="checkbox" data-mhs="${esc(m.ids.join(","))}" aria-label="Seç"${secili ? " checked" : ""}>` : ""}</div>
