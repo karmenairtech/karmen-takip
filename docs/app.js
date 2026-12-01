@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "108";
+const APP_V = "109";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -3929,10 +3929,22 @@ function skSeriNo(t, w, h) {
 function skSeriKart(pre, w, h) {
   const S = SK_SERI[pre]; if (!S) return null; const [t, ad, ana, alt, max] = S;
   w = Number(w); h = t === "k" ? w : Number(h); if (h > w) [w, h] = [h, w];
-  if (w > max) return { err: `Bu seride en büyük ölçü ${max}×${t === "k" ? max : max} mm. Daha büyük ölçü için "+ Stok kartı" ile özel kod açın.` };
-  const no = skSeriNo(t, w, h); if (!no) return { err: t === "k" ? "Ölçü 200 mm ve üstü, 50 mm'nin katı olmalı (kare)." : "Ölçüler 100 mm ve üstü, 50 mm'nin katı olmalı." };
-  const P = skKodParts(pre + "00001");
-  return { kod: pre + String(no).padStart(5, "0"), ad: `${ad} ${w}X${h} MM`, tip: P.tip, anaKod: P.ana, altKod: P.alt, anaGrup: ana, altGrup: alt, olcu: `${w}X${h}`, olcuG: w, olcuY: h, no };
+  if (!(w > 0 && h > 0) || !Number.isInteger(w) || !Number.isInteger(h) || w > 99999) return { err: "Ölçüleri mm cinsinden tam sayı olarak girin." };
+  const P = skKodParts(pre + "00001"), no = w <= max ? skSeriNo(t, w, h) : 0;
+  const B = { ad: `${ad} ${w}X${h} MM`, tip: P.tip, anaKod: P.ana, altKod: P.alt, anaGrup: ana, altGrup: alt, olcu: `${w}X${h}`, olcuG: w, olcuY: h };
+  if (no) return { ...B, kod: pre + String(no).padStart(5, "0"), no };
+  // 50 mm katı olmayan / seri dışı ölçü: kod sistemindeki sıra yerine serinin sıradaki boş kodu verilir (skSeriCoz)
+  return { ...B, kod: null, ozel: true, gridMax: skSeriNo(t, max, max) };
+}
+// Kodu kesinleştirir: seri ölçüde hesaplanan kod; özel ölçüde aynı ölçünün mevcut kartı ya da serinin sıradaki boş kodu
+async function skSeriCoz(pre, K) {
+  if (!K.ozel) return { K, ex: await skKodExists(K.kod) };
+  const s = await getDocs(query(collection(fs, "stok"), where("olcu", "==", K.olcu)));
+  const hit = s.docs.map(d => ({ id: d.id, ...d.data() })).find(x => String(x.kod || "").startsWith(pre) && String(x.kod).length === pre.length + 5);
+  if (hit) return { K: { ...K, kod: hit.kod }, ex: hit };
+  const q2 = await getDocs(query(collection(fs, "stok"), where("kod", ">=", pre + "00000"), where("kod", "<=", pre + "99999"), orderBy("kod", "desc"), limit(1)));
+  const son = q2.docs.length ? Number(String(q2.docs[0].data().kod).slice(pre.length)) || 0 : 0, no = Math.max(K.gridMax || 0, son) + 1;
+  return { K: { ...K, kod: pre + String(no).padStart(5, "0"), no }, ex: null };
 }
 function skOpenOlcu() {
   const ed = can("s.edit"), keys = Object.keys(SK_SERI).sort();
@@ -3943,8 +3955,8 @@ function skOpenOlcu() {
     <div class="db"><p class="note" style="margin:0 0 12px">Ürünü ve ölçüyü seçin; kod, kod sistemindeki sıraya göre hesaplanır. 1000×1000 üstü ölçülerin kodları ayrılmıştır; kart yoksa buradan açılır, aynı ölçü hep aynı kodu alır.</p>
       <div class="fgrid">
         <div class="field full"><label for="soP">Ürün</label><select id="soP">${keys.map(k => opt(k, `${k} · ${SK_SERI[k][1]}`, last)).join("")}</select></div>
-        <div class="field"><label for="soW">Genişlik (mm)</label><input id="soW" type="number" inputmode="numeric" min="100" step="50" placeholder="1050"></div>
-        <div class="field" id="soHf"><label for="soH">Yükseklik (mm)</label><input id="soH" type="number" inputmode="numeric" min="100" step="50" placeholder="400"></div>
+        <div class="field"><label for="soW">Genişlik (mm)</label><input id="soW" type="number" inputmode="numeric" min="1" step="1" placeholder="1050"></div>
+        <div class="field" id="soHf"><label for="soH">Yükseklik (mm)</label><input id="soH" type="number" inputmode="numeric" min="1" step="1" placeholder="400"></div>
       </div>
       <div id="soR" aria-live="polite"></div></div>
     <div class="df"><span class="note" id="soInfo"></span><div class="r"><button class="btn ghost" id="soC" type="button">Kapat</button><button class="btn" id="soS" type="button" hidden></button></div></div>
@@ -3953,20 +3965,20 @@ function skOpenOlcu() {
   const R = $("#soR"), btn = $("#soS");
   const calc = () => {
     const pre = $("#soP").value, t = SK_SERI[pre][0]; $("#soHf").hidden = t === "k";
-    $("#soInfo").textContent = t === "k" ? `Kare ölçü · ${SK_SERI[pre][4]}×${SK_SERI[pre][4]} mm'ye kadar` : `${SK_SERI[pre][4]}×${SK_SERI[pre][4]} mm'ye kadar`;
+    $("#soInfo").textContent = (t === "k" ? "Kare ölçü · " : "") + "Her ölçü açılabilir; 50 mm katları kod sistemindeki sırayı, diğer ölçüler serinin sıradaki boş kodunu alır";
     btn.hidden = true; last = null; clearTimeout(tmr);
     const w = $("#soW").value, h = $("#soH").value;
     if (!w || (t !== "k" && !h)) { R.innerHTML = ""; return; }
     const K = skSeriKart(pre, w, h);
     if (K.err) { R.innerHTML = `<div class="izbal" style="--tc:var(--k-gec)">${esc(K.err)}</div>`; return; }
-    R.innerHTML = `<div class="izbal"><span class="num skk">${esc(K.kod)}</span> <b>${esc(K.ad)}</b><div class="note" style="margin:4px 0 0">Kontrol ediliyor…</div></div>`;
+    R.innerHTML = `<div class="izbal">${K.kod ? `<span class="num skk">${esc(K.kod)}</span> ` : ""}<b>${esc(K.ad)}</b><div class="note" style="margin:4px 0 0">Kontrol ediliyor…</div></div>`;
     tmr = setTimeout(async () => {
-      let ex = null; try { ex = await skKodExists(K.kod); } catch (x) { R.innerHTML = `<div class="izbal" style="--tc:var(--k-izinsiz)">${esc(writeErr(x))}</div>`; return; }
-      if ($("#soW") == null) return; last = { K, ex };
+      let ex = null, K2 = K; try { ({ K: K2, ex } = await skSeriCoz(pre, K)); } catch (x) { R.innerHTML = `<div class="izbal" style="--tc:var(--k-izinsiz)">${esc(writeErr(x))}</div>`; return; }
+      if ($("#soW") == null || $("#soW").value !== w || $("#soP").value !== pre) return; const K0 = K; { const K = K2; last = { K, ex, ozel: K0.ozel };
       R.innerHTML = `<div class="izbal" style="--tc:${ex ? "var(--k-fabrikada)" : "var(--k-gunluk)"}"><span class="num skk">${esc(K.kod)}</span> <b>${esc(ex ? ex.ad : K.ad)}</b>
-        <div class="note" style="margin:4px 0 0">${ex ? `Kart var${ex.aktif === false ? " (pasif)" : ""} · stok ${nf(ex.miktar)} ${esc(ex.birim || "Adet")}` : `Bu kod ayrılmış, kartı henüz açılmamış.${ed ? "" : " Kartı stok yetkilisi açabilir."}`}</div></div>`;
+        <div class="note" style="margin:4px 0 0">${ex ? `Kart var${ex.aktif === false ? " (pasif)" : ""} · stok ${nf(ex.miktar)} ${esc(ex.birim || "Adet")}` : K0.ozel ? `Özel ölçü: serinin sıradaki boş kodu verilecek.${ed ? "" : " Kartı stok yetkilisi açabilir."}` : `Bu kod ayrılmış, kartı henüz açılmamış.${ed ? "" : " Kartı stok yetkilisi açabilir."}`}</div></div>`;
       if (ex) { btn.hidden = false; btn.textContent = "Kartı göster"; }
-      else if (ed) { btn.hidden = false; btn.textContent = "Kartı aç"; }
+      else if (ed) { btn.hidden = false; btn.textContent = "Kartı aç"; } }
     }, 350);
   };
   ["soP", "soW", "soH"].forEach(id => $("#" + id).addEventListener("input", calc));
@@ -3975,7 +3987,7 @@ function skOpenOlcu() {
     if (ex) { SK.cache.set(ex.id, ex); skOpenCard(ex.id); return; }
     busy = true; btn.disabled = true;
     try {
-      const dup = await skKodExists(K.kod); if (dup) { SK.cache.set(dup.id, dup); skOpenCard(dup.id); return; }
+      const dup = await skKodExists(K.kod); if (dup) { if (last.ozel && dup.olcu !== K.olcu) { toast("Bu kod az önce başka bir ölçüye verildi, yeniden hesaplanıyor"); busy = false; btn.disabled = false; calc(); return; } SK.cache.set(dup.id, dup); skOpenCard(dup.id); return; }
       const now = Date.now(), ref = doc(collection(fs, "stok"));
       const d0 = { kod: K.kod, ad: K.ad, tip: K.tip, anaKod: K.anaKod, altKod: K.altKod, anaGrup: K.anaGrup, altGrup: K.altGrup, olcu: K.olcu, olcuG: K.olcuG, olcuY: K.olcuY, tanim: "", barkod: "", birim: "Adet", miktar: 0, minStok: 0, maxStok: null, depo: "", adres: "", not: "", ted: {}, aktif: true, seri: 1, createdAt: now, createdBy: ME.name, updatedAt: now, updatedBy: ME.name, sonHareket: null };
       await setDoc(ref, { ...d0, seviye: "bos", kelimeler: skWords(d0) });
@@ -5547,7 +5559,7 @@ function startSA() {
   const byNew = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
   L("sa_talep", "talep", byNew); L("sa_teklif", "teklif", byNew); L("sa_siparis", "siparis", byNew); L("sa_fatura", "fatura", (a, b) => String(b.tarih || "").localeCompare(String(a.tarih || "")) || byNew(a, b));
   dataUnsubs.push(onSnapshot(doc(fs, "config", "satinalma"), s => { const d = s.exists() ? s.data() : {}, D0 = SA_CFG_DEF();
-    SA.cfg = { ...D0, ...d, firma: { ...D0.firma, ...(d.firma || {}) }, kur: { ...D0.kur, ...(d.kur || {}) }, limit: Number(d.limit) || D0.limit, sartlar: d.sartlar ?? D0.sartlar }; saChanged(); }, () => {}));
+    SA.cfg = { ...D0, ...d, firma: tkFirmaAd({ ...D0.firma, ...(d.firma || {}) }), kur: { ...D0.kur, ...(d.kur || {}) }, limit: Number(d.limit) || D0.limit, sartlar: d.sartlar ?? D0.sartlar }; saChanged(); }, () => {}));
 }
 function saChanged() { if ($("#app").hidden) return; renderHome(); if (ROUTE === "satinalma") renderSA(); if (ROUTE === "cari") renderCari(); if (ROUTE === "stok" && skDrawerRefresh) skDrawerRefresh(); if (saDrawerRefresh) saDrawerRefresh(); }
 
@@ -7255,7 +7267,7 @@ function startSP() {
   SP.fiyat = {};
   if (can("sp.fiyat") || can("mh.fiyat")) dataUnsubs.push(onSnapshot(collection(fs, "siparis_fiyat"), s => { SP.fiyat = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); spChanged(); }, () => {}));
   dataUnsubs.push(onSnapshot(doc(fs, "config", "siparis"), s => { const d = s.exists() ? s.data() : {}; if (d.isk55 && !d.isk55fix) isk55Duzelt(); SP.cfg = { sikRenkler: Array.isArray(d.sikRenkler) && d.sikRenkler.length ? d.sikRenkler : ["9016", "9010", "7016", "9005", "9006", "7035"], varyasyon: d.varyasyon ?? SP_VAR_DEF, tkNotTR: d.tkNotTR, tkNotEN: d.tkNotEN, tkFirma: d.tkFirma, tkFirmaV: d.tkFirmaV, tkGecerlilik: d.tkGecerlilik, tkTeslimSure: d.tkTeslimSure, tkKase: d.tkKase }; spChanged(); }, () => {}));
-  if (lvl("satinalma") === "none") dataUnsubs.push(onSnapshot(doc(fs, "config", "satinalma"), s => { const d = s.exists() ? s.data() : {}; SA.cfg = { ...SA.cfg, firma: { ...SA.cfg.firma, ...(d.firma || {}) } }; }, () => {}));
+  if (lvl("satinalma") === "none") dataUnsubs.push(onSnapshot(doc(fs, "config", "satinalma"), s => { const d = s.exists() ? s.data() : {}; SA.cfg = { ...SA.cfg, firma: tkFirmaAd({ ...SA.cfg.firma, ...(d.firma || {}) }) }; }, () => {}));
 }
 function spChanged() { if ($("#app").hidden) return; renderHome(); if (ROUTE === "siparis") renderSP(); if (ROUTE === "sevkiyat") renderSV(); if (ROUTE === "muhasebe") renderMH(); if (ROUTE === "planlama" && PL.view === "havuz") renderPlan(); if (spDrawerRefresh) spDrawerRefresh(); }
 const SP_VAR_DEF = "M-01, M-02, M-03, M-14 | Montaj tipi: Vidalı, Klipsli, Gizli vidalı\nM-11, M-15 | Motor yönü: Sağ, Sol\nM-05, M-17 | Sineklik: Var, Yok\n* | Ambalaj: Standart koli, Ahşap kasa, Streç";
@@ -7761,14 +7773,15 @@ async function spSerbestKod(ad0) {
 function spOlcudenSec() {
   const keys = Object.keys(SK_SERI).sort();
   return spModal(`<label>Ölçüden ürün ekle</label><div class="fgrid"><div class="field full"><label for="olP">Ürün</label><select id="olP">${keys.map(k => opt(k, `${k} · ${SK_SERI[k][1]}`, "")).join("")}</select></div>
-    <div class="field"><label for="olW">Genişlik (mm)</label><input id="olW" type="number" step="50" min="100"></div><div class="field" id="olHf"><label for="olH">Yükseklik (mm)</label><input id="olH" type="number" step="50" min="100"></div></div>
+    <div class="field"><label for="olW">Genişlik (mm)</label><input id="olW" type="number" step="1" min="1"></div><div class="field" id="olHf"><label for="olH">Yükseklik (mm)</label><input id="olH" type="number" step="1" min="1"></div></div>
     <p class="note" id="olN" style="margin:0"></p><div class="r"><button type="button" class="btn ghost" id="olC">Vazgeç</button><button type="button" class="btn" id="olO">Ekle</button></div>`, (h, done) => {
     const P = h.querySelector("#olP"), W = h.querySelector("#olW"), H = h.querySelector("#olH"), N = h.querySelector("#olN");
-    const calc = () => { const t = SK_SERI[P.value][0]; h.querySelector("#olHf").style.display = t === "k" ? "none" : ""; if (!W.value || (t !== "k" && !H.value)) { N.textContent = ""; return null; } const K = skSeriKart(P.value, W.value, H.value); N.textContent = K.err || `${K.kod} · ${K.ad}`; N.className = "note" + (K.err ? " late" : ""); return K.err ? null : K; };
+    const calc = () => { const t = SK_SERI[P.value][0]; h.querySelector("#olHf").style.display = t === "k" ? "none" : ""; if (!W.value || (t !== "k" && !H.value)) { N.textContent = ""; return null; } const K = skSeriKart(P.value, W.value, H.value); N.textContent = K.err || (K.kod ? `${K.kod} · ${K.ad}` : `${K.ad} · özel ölçü, eklenince sıradaki boş kod verilir`); N.className = "note" + (K.err ? " late" : ""); return K.err ? null : K; };
     [P, W, H].forEach(x => x.addEventListener("input", calc)); setTimeout(() => W.focus(), 30);
     h.querySelector("#olC").onclick = () => done(null);
-    h.querySelector("#olO").onclick = async () => { const K = calc(); if (!K) return; N.textContent = "Kontrol ediliyor…";
-      try { const ex = await skKodExists(K.kod); if (ex) { done(ex); return; }
+    h.querySelector("#olO").onclick = async () => { const K0 = calc(); if (!K0) return; N.textContent = "Kontrol ediliyor…";
+      try { const r = await skSeriCoz(P.value, K0), K = r.K, ex = r.ex; if (ex) { done(ex); return; }
+        const dup = await skKodExists(K.kod); if (dup) { done(dup.olcu === K.olcu ? dup : null); if (dup.olcu !== K.olcu) toast("Kod az önce başka ölçüye verildi, tekrar deneyin"); return; }
         if (!(can("s.edit") || can("sp.edit"))) { N.textContent = "Bu ölçünün stok kartı yok; stok yetkilisi açmalı."; return; }
         const now = Date.now(), ref = doc(collection(fs, "stok")), d0 = { kod: K.kod, ad: K.ad, tip: K.tip, anaKod: K.anaKod, altKod: K.altKod, anaGrup: K.anaGrup, altGrup: K.altGrup, olcu: K.olcu, olcuG: K.olcuG, olcuY: K.olcuY, tanim: "", barkod: "", birim: "Adet", miktar: 0, minStok: 0, maxStok: null, depo: "", adres: "", not: "Sipariş girişinde ölçüden açıldı", ted: {}, aktif: true, seri: 1, createdAt: now, createdBy: ME.name, updatedAt: now, updatedBy: ME.name, sonHareket: null };
         await setDoc(ref, { ...d0, seviye: "bos", kelimeler: skWords(d0) }); done({ id: ref.id, ...d0 }); } catch (x) { N.textContent = writeErr(x); } };
