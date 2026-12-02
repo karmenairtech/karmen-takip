@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "109";
+const APP_V = "110";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -4386,8 +4386,8 @@ function renderPlan() {
 function plGenelView(v) {
   const KR = plSipKartlar();
   if (!PL.ie.length && !KR.length) {
-    v.innerHTML = `<div class="empty"><h3>Henüz iş emri yok</h3><p>İş emirleri iş akış şemalarından açılır; operasyonlar şemadan kopyalanır. Toplantıda işleyişi göstermek için 15 deneme iş emri (farklı siparişler, ilerleme, fire ve gün sonu kayıtlarıyla) ekleyebilirsiniz; tek düğmeyle silinir.</p>${can("pl.ie") ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" id="plE1" type="button">+ İş emri aç</button><button class="btn ghost" id="plE2" type="button">15 deneme iş emri ekle</button></div>' : ""}</div>`;
-    const b = $("#plE1"); if (b) { b.onclick = () => plOpenNewIe(); $("#plE2").onclick = plSeedDemo; } return;
+    v.innerHTML = `<div class="empty"><h3>Henüz iş emri yok</h3><p>İş emirleri iş akış şemalarından açılır; operasyonlar şemadan kopyalanır.</p>${can("pl.ie") ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" id="plE1" type="button">+ İş emri aç</button></div>' : ""}</div>`;
+    const b = $("#plE1"); if (b) b.onclick = () => plOpenNewIe(); return;
   }
   const A = PL.ie.filter(plIeOpen);
   // siparişler: aynı sipariş numarasına bağlı iş emirleri
@@ -4960,13 +4960,12 @@ function plOpenCfg() {
       <div class="field"><label for="pcfD">Günlük net çalışma (dk)</label><input id="pcfD" type="number" min="60" max="1440" value="${esc(PL.cfg.gunlukDk)}"></div>
       <label class="chk field full"><input type="checkbox" id="pcfC"${PL.cfg.cumartesi ? " checked" : ""}> Cumartesi çalışma günü</label>
     </div><p class="note" style="margin:0">Tahmini bitiş tarihi bu mesai bilgisine göre hesaplanır (molalar düşülmüş net süre).</p>
-    ${can("pl.ie") ? `<section><h3 class="sec-t">Deneme iş emirleri</h3><p class="note" style="margin:0 0 8px">Toplantıda işleyişi göstermek için 15 örnek iş emri. "DENEME" etiketiyle görünür; örnek süreler yalnızca bu iş emirlerine yazılır, akış şemalarınız değişmez.</p>${PL.ie.some(e => e.deneme) ? (can("pl.delete") ? '<button type="button" class="btn danger" id="pcfUn">Deneme iş emirlerini sil</button>' : '<p class="note">Deneme iş emirleri ekli.</p>') : '<button type="button" class="btn ghost" id="pcfSeed">15 deneme iş emri ekle</button>'}</section>` : ""}
+    ${PL.ie.some(e => e.deneme) && can("pl.delete") ? `<section><h3 class="sec-t">Deneme iş emirleri</h3><p class="note" style="margin:0 0 8px">Sistemde "DENEME" etiketli <b>${PL.ie.filter(e => e.deneme).length}</b> örnek iş emri var. Silince MES ekranlarından da kalkar.</p><button type="button" class="btn danger" id="pcfUn">Deneme iş emirlerini sil</button></section>` : ""}
     ${isAdmin() && PL.ie.length ? `<section><h3 class="sec-t">Tüm iş emirlerini sil <small>yalnızca yönetici</small></h3><p class="note" style="margin:0 0 8px">Deneme sürecinde açılan <b>${PL.ie.length}</b> iş emrinin tamamı ve üzerlerindeki bütün işlem kayıtları (başlat, bitir, adet, fire) kalıcı silinir. Akış şemaları, istasyonlar ve siparişler silinmez.</p><button type="button" class="btn danger" id="pcfAll">Tüm iş emirlerini sil…</button></section>` : ""}</div>
     <div class="df"><span></span><div class="r"><button class="btn ghost" id="pcfCa" type="button">Vazgeç</button><button class="btn" id="pcfS" type="button">Kaydet</button></div></div>
   </aside>`;
   $("#scrim").onclick = closeDrawer; $("#pcfX").onclick = closeDrawer; $("#pcfCa").onclick = closeDrawer;
   const ta = $("#pcfAll"); if (ta) ta.onclick = plTumunuSil;
-  const sd = $("#pcfSeed"); if (sd) sd.onclick = () => { closeDrawer(); plSeedDemo(); };
   const un = $("#pcfUn"); if (un) { let armed = false; un.onclick = async () => { if (!armed) { armed = true; un.textContent = "Silmek için tekrar basın"; return; } un.disabled = true; await plUnseedDemo(); closeDrawer(); }; }
   if (!can("pl.ist")) { ["pcfM", "pcfD", "pcfC"].forEach(k => $("#" + k).disabled = true); $("#pcfS").hidden = true; }
   $("#pcfS").onclick = async () => { try { await setDoc(doc(fs, "config", "planlama"), { mesaiBas: $("#pcfM").value || "08:00", gunlukDk: Math.max(60, Number($("#pcfD").value) || 540), cumartesi: $("#pcfC").checked, updatedAt: Date.now(), updatedBy: ME.name }); toast("Planlama ayarları kaydedildi"); closeDrawer(); } catch (x) { toast(writeErr(x)); } };
