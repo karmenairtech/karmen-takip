@@ -1820,3 +1820,9 @@ body.rpacik{overflow:hidden}body.rpacik .p2{z-index:70}
 .kaled .row{cursor:pointer}.kaled .row small{color:var(--ink-3)}
 @media (max-width:700px){.kast{grid-template-columns:1fr 1fr}.kaled .lhead{display:none}.kaled .row{grid-template-columns:1fr 1fr;gap:3px 10px}}
 .mhsbn{margin:10px 16px;font-size:12.5px}
+
+/* v111 İngilizce adlar */
+.enled .lhead,.enled .row{grid-template-columns:minmax(0,1fr) 90px minmax(0,1.6fr) minmax(0,1.2fr);gap:10px;padding:7px 12px;font-size:13px;align-items:center}
+.enled2 .lhead,.enled2 .row{grid-template-columns:90px 110px minmax(0,1fr) minmax(0,1fr);gap:10px;padding:7px 12px;font-size:12.5px}
+.eneks{color:var(--k-gec,#b25e09)}
+@media (max-width:700px){.enled .lhead,.enled2 .lhead{display:none}.enled .row,.enled2 .row{grid-template-columns:1fr 1fr}}

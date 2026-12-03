@@ -66,11 +66,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .plist.gl{margin:0 0 8px;max-height:460px}
 .badge{background:var(--tq);color:#fff;border-radius:99px;padding:1px 8px;font-size:12px}
 .load{padding:30px;text-align:center;color:var(--ink-3)}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.dil{display:flex;align-items:center;gap:6px}.dil select{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+[dir=rtl] .ci{border-left:1px solid var(--line);border-right:4px solid var(--tq)}
 @media (max-width:820px){.plist{max-height:none}.grid{grid-template-columns:1fr}.form{grid-template-columns:1fr}.cartcard{order:-1}}
 </style>
 </head>
 <body>
-<div class="wt" id="app"><div class="load">Ürünler yükleniyor…</div></div>
+<div class="wt" id="app"><div class="load">…</div></div>
 <script>
 (() => {
   // Ayarlar: katalog Firestore'daki herkese açık belgeden, gönderim sunucu fonksiyonuna
@@ -78,6 +80,71 @@ button,input,select,textarea{font:inherit;color:inherit}
   const KATALOG = `https://firestore.googleapis.com/v1/projects/${PROJE}/databases/(default)/documents/web_katalog/v1`;
   const API = `https://${BOLGE}-${PROJE}.cloudfunctions.net/webTeklif`;
   const WA = "905011363642";
+  // Dil: ?lang=xx > son seçim > tarayıcı dili. Türkçe dışındaki dillerde ürün/grup adları İngilizce gösterilir.
+  const DILLER = { tr: "Türkçe", en: "English", de: "Deutsch", fr: "Français", ru: "Русский", ar: "العربية" };
+  const TX = {
+    tr: { load: "Ürünler yükleniyor…", loadErr: "Ürün listesi şu an yüklenemedi. Lütfen daha sonra tekrar deneyin ya da {wa} üzerinden yazın.", doneT: "Teklif isteğiniz alındı", doneNo: "Talep numaranız:", doneN: "Satış ekibimiz en kısa sürede sizinle iletişime geçecek. Acil durumlar için", yeni: "Yeni teklif isteği",
+      h1: "Teklif İste", sub: "Ürünü seçin, ölçü/renk/adet bilgilerini girin; satış ekibimiz fiyatlı teklifinizi hazırlayıp size ulaştırsın.", s1: "Ürünler", s2: "İletişim bilgileri", sec: "Ürün seçin", tum: "Tümü", araPh: "Ürün adı, ölçü ya da kod ile arayın (örn. menfez 400x200)", ara: "Ürün ara",
+      liste: "Teklif listeniz", adetIp: "Adetleri buradan değiştirebilirsiniz.", devam: "Devam →", grupN: "{g} grup · {n} ürün", yok: "Aramanıza uygun ürün bulunamadı.", yokN: "Listede olmayan bir ürün için bir sonraki adımdaki not alanına yazabilirsiniz.",
+      ekle: "Ekle", kapat: "Kapat", miktar: "Miktar", yuzey: "Yüzey", ral: "RAL kodu", fark: "Farketmez", olcu: "Ölçü / özel not", istege: "(isteğe bağlı)", olcuPh: "Örn. montaj şekli, özel ölçü…", listeEk: "Listeye ekle",
+      bos: "Henüz ürün eklemediniz.", bosN: "Ürün listesinden “Ekle” ile seçin.", not: "Not", cikar: "listeden çıkar", adet: "Adet", ilet: "İletişim bilgileriniz", firma: "Firma adı", adsoyad: "Ad soyad", tel: "Telefon", eposta: "E-posta", il: "İl", proje: "Proje / şantiye adı",
+      notPh: "Teslim tarihi, listede olmayan ürünler, özel istekler…", kvkk: "Teklif hazırlanması ve size dönüş yapılması amacıyla iletişim bilgilerimin Kar-Men Airtech tarafından işlenmesini kabul ediyorum (KVKK).", geri: "← Ürünler", gond: "Gönderiliyor…", iste: "Teklif iste",
+      eZor: "Firma adı ve ad soyad zorunludur.", eTel: "Geçerli bir telefon numarası yazın.", eMail: "E-posta adresini kontrol edin.", eKvkk: "Devam etmek için KVKK onayını işaretleyin.", eBos: "Listenize en az bir ürün ekleyin.", eRal: "4 haneli RAL kodu yazın",
+      eBag: "Bağlantı hatası", eSon: "Lütfen tekrar deneyin ya da WhatsApp'tan yazın", dil: "Dil" },
+    en: { load: "Loading products…", loadErr: "The product list could not be loaded. Please try again later or write to us on {wa}.", doneT: "Your quotation request has been received", doneNo: "Your request number:", doneN: "Our sales team will contact you shortly. For urgent matters:", yeni: "New quotation request",
+      h1: "Request a Quote", sub: "Select products and enter size, colour and quantity; our sales team will prepare a priced quotation for you.", s1: "Products", s2: "Contact details", sec: "Select products", tum: "All", araPh: "Search by product name, size or code (e.g. grille 400x200)", ara: "Search products",
+      liste: "Your quote list", adetIp: "You can change quantities here.", devam: "Continue →", grupN: "{g} groups · {n} products", yok: "No products match your search.", yokN: "For a product not on the list, use the note field in the next step.",
+      ekle: "Add", kapat: "Close", miktar: "Quantity", yuzey: "Finish", ral: "RAL code", fark: "No preference", olcu: "Size / special note", istege: "(optional)", olcuPh: "E.g. mounting type, special size…", listeEk: "Add to list",
+      bos: "No products added yet.", bosN: "Choose products with “Add”.", not: "Note", cikar: "remove from list", adet: "Pcs", ilet: "Your contact details", firma: "Company name", adsoyad: "Full name", tel: "Phone", eposta: "E-mail", il: "City / country", proje: "Project / site name",
+      notPh: "Delivery date, products not on the list, special requests…", kvkk: "I agree that Kar-Men Airtech may process my contact details to prepare the quotation and get back to me.", geri: "← Products", gond: "Sending…", iste: "Request quote",
+      eZor: "Company name and full name are required.", eTel: "Please enter a valid phone number.", eMail: "Please check the e-mail address.", eKvkk: "Please tick the consent box to continue.", eBos: "Add at least one product to your list.", eRal: "Enter a 4-digit RAL code",
+      eBag: "Connection error", eSon: "Please try again or write to us on WhatsApp", dil: "Language" },
+    de: { load: "Produkte werden geladen…", loadErr: "Die Produktliste konnte nicht geladen werden. Bitte versuchen Sie es später erneut oder schreiben Sie uns über {wa}.", doneT: "Ihre Angebotsanfrage ist eingegangen", doneNo: "Ihre Anfragenummer:", doneN: "Unser Vertriebsteam meldet sich in Kürze bei Ihnen. In dringenden Fällen:", yeni: "Neue Angebotsanfrage",
+      h1: "Angebot anfordern", sub: "Wählen Sie Produkte und geben Sie Größe, Farbe und Menge an; unser Vertriebsteam erstellt Ihnen ein Preisangebot.", s1: "Produkte", s2: "Kontaktdaten", sec: "Produkte wählen", tum: "Alle", araPh: "Nach Produktname, Größe oder Code suchen (z. B. grille 400x200)", ara: "Produkte suchen",
+      liste: "Ihre Angebotsliste", adetIp: "Mengen können Sie hier ändern.", devam: "Weiter →", grupN: "{g} Gruppen · {n} Produkte", yok: "Keine passenden Produkte gefunden.", yokN: "Für ein nicht gelistetes Produkt nutzen Sie bitte das Notizfeld im nächsten Schritt.",
+      ekle: "Hinzufügen", kapat: "Schließen", miktar: "Menge", yuzey: "Oberfläche", ral: "RAL-Code", fark: "Egal", olcu: "Maß / Hinweis", istege: "(optional)", olcuPh: "Z. B. Montageart, Sondermaß…", listeEk: "Zur Liste hinzufügen",
+      bos: "Noch keine Produkte hinzugefügt.", bosN: "Wählen Sie Produkte mit „Hinzufügen“.", not: "Hinweis", cikar: "aus der Liste entfernen", adet: "Stk.", ilet: "Ihre Kontaktdaten", firma: "Firmenname", adsoyad: "Vor- und Nachname", tel: "Telefon", eposta: "E-Mail", il: "Stadt / Land", proje: "Projekt / Baustelle",
+      notPh: "Liefertermin, nicht gelistete Produkte, Sonderwünsche…", kvkk: "Ich stimme zu, dass Kar-Men Airtech meine Kontaktdaten zur Erstellung des Angebots und zur Kontaktaufnahme verarbeitet.", geri: "← Produkte", gond: "Wird gesendet…", iste: "Angebot anfordern",
+      eZor: "Firmenname sowie Vor- und Nachname sind Pflichtfelder.", eTel: "Bitte geben Sie eine gültige Telefonnummer ein.", eMail: "Bitte prüfen Sie die E-Mail-Adresse.", eKvkk: "Bitte bestätigen Sie die Einwilligung.", eBos: "Fügen Sie mindestens ein Produkt hinzu.", eRal: "4-stelligen RAL-Code eingeben",
+      eBag: "Verbindungsfehler", eSon: "Bitte erneut versuchen oder über WhatsApp schreiben", dil: "Sprache" },
+    fr: { load: "Chargement des produits…", loadErr: "La liste des produits n’a pas pu être chargée. Réessayez plus tard ou écrivez-nous sur {wa}.", doneT: "Votre demande de devis a bien été reçue", doneNo: "Numéro de votre demande :", doneN: "Notre équipe commerciale vous contactera rapidement. En cas d’urgence :", yeni: "Nouvelle demande de devis",
+      h1: "Demander un devis", sub: "Choisissez les produits et indiquez dimensions, couleur et quantité ; notre équipe commerciale vous enverra un devis chiffré.", s1: "Produits", s2: "Coordonnées", sec: "Choisir des produits", tum: "Tous", araPh: "Rechercher par nom, dimension ou code (ex. grille 400x200)", ara: "Rechercher",
+      liste: "Votre liste", adetIp: "Vous pouvez modifier les quantités ici.", devam: "Continuer →", grupN: "{g} groupes · {n} produits", yok: "Aucun produit ne correspond à votre recherche.", yokN: "Pour un produit absent de la liste, utilisez le champ de note à l’étape suivante.",
+      ekle: "Ajouter", kapat: "Fermer", miktar: "Quantité", yuzey: "Finition", ral: "Code RAL", fark: "Indifférent", olcu: "Dimension / note", istege: "(facultatif)", olcuPh: "Ex. type de montage, dimension spéciale…", listeEk: "Ajouter à la liste",
+      bos: "Aucun produit ajouté.", bosN: "Choisissez des produits avec « Ajouter ».", not: "Note", cikar: "retirer de la liste", adet: "Pcs", ilet: "Vos coordonnées", firma: "Société", adsoyad: "Nom et prénom", tel: "Téléphone", eposta: "E-mail", il: "Ville / pays", proje: "Projet / chantier",
+      notPh: "Date de livraison, produits hors liste, demandes particulières…", kvkk: "J’accepte que Kar-Men Airtech traite mes coordonnées pour préparer le devis et me recontacter.", geri: "← Produits", gond: "Envoi…", iste: "Demander le devis",
+      eZor: "Le nom de la société et le nom complet sont obligatoires.", eTel: "Saisissez un numéro de téléphone valide.", eMail: "Vérifiez l’adresse e-mail.", eKvkk: "Cochez la case de consentement pour continuer.", eBos: "Ajoutez au moins un produit.", eRal: "Saisissez un code RAL à 4 chiffres",
+      eBag: "Erreur de connexion", eSon: "Réessayez ou écrivez-nous sur WhatsApp", dil: "Langue" },
+    ru: { load: "Загрузка товаров…", loadErr: "Не удалось загрузить список товаров. Попробуйте позже или напишите нам в {wa}.", doneT: "Ваш запрос получен", doneNo: "Номер запроса:", doneN: "Наш отдел продаж свяжется с вами в ближайшее время. По срочным вопросам:", yeni: "Новый запрос",
+      h1: "Запросить предложение", sub: "Выберите товары, укажите размер, цвет и количество — мы подготовим для вас коммерческое предложение.", s1: "Товары", s2: "Контактные данные", sec: "Выберите товары", tum: "Все", araPh: "Поиск по названию, размеру или коду (напр. grille 400x200)", ara: "Поиск товаров",
+      liste: "Ваш список", adetIp: "Количество можно изменить здесь.", devam: "Далее →", grupN: "{g} групп · {n} товаров", yok: "По вашему запросу ничего не найдено.", yokN: "Если товара нет в списке, укажите его в примечании на следующем шаге.",
+      ekle: "Добавить", kapat: "Закрыть", miktar: "Количество", yuzey: "Покрытие", ral: "Код RAL", fark: "Не важно", olcu: "Размер / примечание", istege: "(необязательно)", olcuPh: "Напр. способ монтажа, нестандартный размер…", listeEk: "Добавить в список",
+      bos: "Товары ещё не добавлены.", bosN: "Выберите товары кнопкой «Добавить».", not: "Примечание", cikar: "удалить из списка", adet: "шт.", ilet: "Ваши контактные данные", firma: "Компания", adsoyad: "Имя и фамилия", tel: "Телефон", eposta: "E-mail", il: "Город / страна", proje: "Проект / объект",
+      notPh: "Срок поставки, товары вне списка, особые пожелания…", kvkk: "Я согласен на обработку моих контактных данных компанией Kar-Men Airtech для подготовки предложения и связи со мной.", geri: "← Товары", gond: "Отправка…", iste: "Запросить",
+      eZor: "Укажите компанию и имя.", eTel: "Укажите корректный номер телефона.", eMail: "Проверьте адрес e-mail.", eKvkk: "Отметьте согласие, чтобы продолжить.", eBos: "Добавьте хотя бы один товар.", eRal: "Введите 4-значный код RAL",
+      eBag: "Ошибка соединения", eSon: "Попробуйте ещё раз или напишите в WhatsApp", dil: "Язык" },
+    ar: { load: "جارٍ تحميل المنتجات…", loadErr: "تعذّر تحميل قائمة المنتجات. يُرجى المحاولة لاحقًا أو مراسلتنا عبر {wa}.", doneT: "تم استلام طلب عرض السعر", doneNo: "رقم طلبك:", doneN: "سيتواصل معك فريق المبيعات قريبًا. للحالات العاجلة:", yeni: "طلب عرض سعر جديد",
+      h1: "طلب عرض سعر", sub: "اختر المنتجات وحدد المقاس واللون والكمية، وسيُعدّ فريق المبيعات عرض سعر لك.", s1: "المنتجات", s2: "بيانات الاتصال", sec: "اختر المنتجات", tum: "الكل", araPh: "ابحث بالاسم أو المقاس أو الرمز (مثال: grille 400x200)", ara: "بحث",
+      liste: "قائمتك", adetIp: "يمكنك تعديل الكميات هنا.", devam: "متابعة ←", grupN: "{g} مجموعات · {n} منتج", yok: "لا توجد منتجات مطابقة.", yokN: "لمنتج غير موجود في القائمة، اكتبه في خانة الملاحظات في الخطوة التالية.",
+      ekle: "إضافة", kapat: "إغلاق", miktar: "الكمية", yuzey: "التشطيب", ral: "رمز RAL", fark: "لا يهم", olcu: "المقاس / ملاحظة", istege: "(اختياري)", olcuPh: "مثال: طريقة التركيب، مقاس خاص…", listeEk: "أضف إلى القائمة",
+      bos: "لم تُضف أي منتج بعد.", bosN: "اختر المنتجات عبر «إضافة».", not: "ملاحظة", cikar: "إزالة من القائمة", adet: "قطعة", ilet: "بيانات الاتصال", firma: "اسم الشركة", adsoyad: "الاسم الكامل", tel: "الهاتف", eposta: "البريد الإلكتروني", il: "المدينة / الدولة", proje: "المشروع / الموقع",
+      notPh: "موعد التسليم، منتجات غير مدرجة، طلبات خاصة…", kvkk: "أوافق على معالجة بيانات الاتصال الخاصة بي من قبل Kar-Men Airtech لإعداد العرض والتواصل معي.", geri: "→ المنتجات", gond: "جارٍ الإرسال…", iste: "اطلب عرض السعر",
+      eZor: "اسم الشركة والاسم الكامل مطلوبان.", eTel: "أدخل رقم هاتف صحيحًا.", eMail: "تحقق من البريد الإلكتروني.", eKvkk: "يُرجى تأكيد الموافقة للمتابعة.", eBos: "أضف منتجًا واحدًا على الأقل.", eRal: "أدخل رمز RAL من 4 أرقام",
+      eBag: "خطأ في الاتصال", eSon: "يُرجى المحاولة مرة أخرى أو مراسلتنا عبر واتساب", dil: "اللغة" }
+  };
+  const YUZEY_D = { "Elektrostatik boya": { en: "Powder coated", de: "Pulverbeschichtet", fr: "Peinture poudre", ru: "Порошковая окраска", ar: "طلاء بودرة" }, "Galvaniz (boyasız)": { en: "Galvanized (unpainted)", de: "Verzinkt (unlackiert)", fr: "Galvanisé (non peint)", ru: "Оцинковка (без окраски)", ar: "مجلفن (بدون طلاء)" },
+    "Ham (boyasız)": { en: "Raw (unpainted)", de: "Roh (unlackiert)", fr: "Brut (non peint)", ru: "Без покрытия", ar: "خام (بدون طلاء)" }, "Eloksal": { en: "Anodized", de: "Eloxiert", fr: "Anodisé", ru: "Анодирование", ar: "مؤكسد (أنودايز)" }, "Paslanmaz": { en: "Stainless steel", de: "Edelstahl", fr: "Inox", ru: "Нержавеющая сталь", ar: "فولاذ مقاوم للصدأ" } };
+  const BIRIM_D = { "Adet": { en: "pcs", de: "Stk.", fr: "pcs", ru: "шт.", ar: "قطعة" }, "Metre": { en: "m", de: "m", fr: "m", ru: "м", ar: "م" }, "m": { en: "m", de: "m", fr: "m", ru: "м", ar: "م" } };
+  let DIL = (() => { try { const q = new URLSearchParams(location.search).get("lang"); if (q && DILLER[q.slice(0, 2)]) return q.slice(0, 2); const k = localStorage.getItem("karmen.webteklif.dil"); if (k && DILLER[k]) return k; } catch (e) {}
+    const n = String((navigator.languages && navigator.languages[0]) || navigator.language || "tr").slice(0, 2).toLowerCase(); return DILLER[n] ? n : n === "tr" ? "tr" : "en"; })();
+  const t = (k, o) => String((TX[DIL] || TX.en)[k] ?? TX.tr[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => o && x in o ? o[x] : "");
+  const TRmi = () => DIL === "tr";
+  const urunAd = u => TRmi() ? u.ad : (u.en || u.ad), grupAd = g => TRmi() ? g.ad : (g.en || g.ad);
+  const yuzeyAd = y => TRmi() ? y : ((YUZEY_D[y] || {})[DIL] || (YUZEY_D[y] || {}).en || y);
+  const birimAd = b => TRmi() ? b : ((BIRIM_D[b] || {})[DIL] || (BIRIM_D[b] || {}).en || b);
+  
+  const dilUygula = () => { document.title = t("h1") + " · Kar-Men Airtech"; document.documentElement.lang = DIL; document.documentElement.dir = DIL === "ar" ? "rtl" : "ltr"; };
+
   const YUZEY = ["Elektrostatik boya", "Galvaniz (boyasız)", "Ham (boyasız)", "Eloksal", "Paslanmaz"];
   const $ = s => document.querySelector(s), app = $("#app");
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -87,6 +154,8 @@ button,input,select,textarea{font:inherit;color:inherit}
   const araN = s => fold(s).replace(/(\d)\s*[X×*]\s*(?=\d)/g, "$1X").replace(/[^A-Z0-9X ]/g, " ").replace(/\s+/g, " ").trim();
   const S = { kat: null, grup: "", q: "", acU: new Set(), acG: null, ac: null, sepet: [], adim: 1, t0: Date.now(), gonder: false, hata: "", sonuc: null, form: {} };
   try { const x = JSON.parse(localStorage.getItem("karmen.webteklif") || "null"); if (x && Array.isArray(x.sepet)) { S.sepet = x.sepet; S.form = x.form || {}; } } catch (e) {}
+  const vAd = x => TRmi() ? x : ((S.kat && S.kat.enV && S.kat.enV[x]) || x);
+  dilUygula(); app.innerHTML = `<div class="load">${esc(t("load"))}</div>`;
   const sakla = () => { try { localStorage.setItem("karmen.webteklif", JSON.stringify({ sepet: S.sepet, form: S.form })); } catch (e) {} };
   // iframe içindeyse yüksekliği üst sayfaya bildir
   const boy = () => { try { parent.postMessage({ karmenTeklifH: document.documentElement.scrollHeight }, "*"); } catch (e) {} };
@@ -103,15 +172,15 @@ button,input,select,textarea{font:inherit;color:inherit}
       .filter(v => !/ambalaj/i.test(v.ad));
   };
   const boyali = y => /^(elektrostatik|yaş) boya$/i.test(y || "");
-  const renkAd = r => !r ? "" : boyali(r.yuzey) ? `RAL ${r.kod || "?"}` : r.yuzey + (/eloksal/i.test(r.yuzey) && r.kod ? " · " + r.kod : "");
-  const varAd = v => Object.entries(v || {}).filter(([, x]) => x).map(([a, x]) => `${a}: ${x}`).join(" · ");
+  const renkAd = r => !r ? "" : boyali(r.yuzey) ? `RAL ${r.kod || "?"}` : yuzeyAd(r.yuzey) + (/eloksal/i.test(r.yuzey) && r.kod ? " · " + r.kod : "");
+  const varAd = v => Object.entries(v || {}).filter(([, x]) => x).map(([a, x]) => `${vAd(a)}: ${vAd(x)}`).join(" · ");
 
   async function yukle() {
     try { const al = async id => { const r = await fetch(KATALOG.replace(/v1$/, id)); if (!r.ok) throw new Error(r.status); return JSON.parse((await r.json()).fields.json.stringValue); };
       S.kat = await al("v1"); const n = Number(S.kat.parca) || 0;
       if (n) S.kat.u = [...(S.kat.u || []), ...(await Promise.all(Array.from({ length: n }, (_, i) => al("p" + i)))).flat()]; }
-    catch (e) { app.innerHTML = `<div class="load">Ürün listesi şu an yüklenemedi. Lütfen daha sonra tekrar deneyin ya da <a href="https://wa.me/${WA}" target="_blank" rel="noopener">WhatsApp</a> üzerinden yazın.</div>`; boy(); return; }
-    S.idx = S.kat.u.map(u => ({ id: u[0], kod: u[1], ad: u[2], birim: u[3] || "Adet", f: araN(u[1] + " " + u[2]), f2: araN(u[1] + " " + u[2]).replace(/ /g, "") }));
+    catch (e) { app.innerHTML = `<div class="load">${esc(t("loadErr")).replace("{wa}", `<a href="https://wa.me/${WA}" target="_blank" rel="noopener">WhatsApp</a>`)}</div>`; boy(); return; }
+    S.idx = S.kat.u.map(u => { const f = araN(u[1] + " " + u[2] + " " + (u[4] || "")); return { id: u[0], kod: u[1], ad: u[2], en: u[4] || "", birim: u[3] || "Adet", f, f2: f.replace(/ /g, "") }; });
     ciz();
   }
   function urunler() {
@@ -119,75 +188,76 @@ button,input,select,textarea{font:inherit;color:inherit}
     return S.idx.filter(u => (!S.grup || u.kod.startsWith(S.grup)) && q.every(w => u.f.includes(w) || u.f2.includes(w))).slice(0, 80);
   }
   function ciz() {
-    if (S.sonuc) { app.innerHTML = `<div class="done"><div class="ic" aria-hidden="true">✓</div><h2>Teklif isteğiniz alındı</h2>
-      <p>Talep numaranız: <span class="no">${esc(S.sonuc)}</span></p><p class="note">Satış ekibimiz en kısa sürede sizinle iletişime geçecek. Acil durumlar için <a href="https://wa.me/${WA}" target="_blank" rel="noopener">WhatsApp: 0501 136 36 42</a></p>
-      <button type="button" class="btn gh" id="yeni">Yeni teklif isteği</button></div>`; $("#yeni").onclick = () => { S.sonuc = null; S.adim = 1; S.t0 = Date.now(); ciz(); }; boy(); return; }
+    if (S.sonuc) { app.innerHTML = `<div class="done"><div class="ic" aria-hidden="true">✓</div><h2>${esc(t("doneT"))}</h2>
+      <p>${esc(t("doneNo"))} <span class="no">${esc(S.sonuc)}</span></p><p class="note">${esc(t("doneN"))} <a href="https://wa.me/${WA}" target="_blank" rel="noopener">WhatsApp: ${TRmi() ? "0501 136 36 42" : "+90 501 136 36 42"}</a></p>
+      <button type="button" class="btn gh" id="yeni">${esc(t("yeni"))}</button></div>`; $("#yeni").onclick = () => { S.sonuc = null; S.adim = 1; S.t0 = Date.now(); ciz(); }; boy(); return; }
     const n = S.sepet.length;
-    app.innerHTML = `<h1>Teklif İste</h1><p class="sub">Ürünü seçin, ölçü/renk/adet bilgilerini girin; satış ekibimiz fiyatlı teklifinizi hazırlayıp size ulaştırsın.</p>
-      <div class="steps"><span class="${S.adim === 1 ? "on" : ""}"><b>1</b> Ürünler</span><span class="${S.adim === 2 ? "on" : ""}"><b>2</b> İletişim bilgileri</span></div>
+    app.innerHTML = `<div class="top"><h1>${esc(t("h1"))}</h1><label class="dil"><span class="note">${esc(t("dil"))}</span><select id="dil" aria-label="${esc(t("dil"))}">${Object.entries(DILLER).map(([k, a]) => `<option value="${k}"${k === DIL ? " selected" : ""}>${a}</option>`).join("")}</select></label></div><p class="sub">${esc(t("sub"))}</p>
+      <div class="steps"><span class="${S.adim === 1 ? "on" : ""}"><b>1</b> ${esc(t("s1"))}</span><span class="${S.adim === 2 ? "on" : ""}"><b>2</b> ${esc(t("s2"))}</span></div>
       ${S.adim === 1 ? adim1() : adim2()}`;
     bagla(); boy();
   }
   function adim1() {
     const G = S.kat.gruplar || [], n = S.sepet.length, ust = (S.kat.ust || []).length;
-    return `<div class="grid"><div class="card"><h2>Ürün seçin</h2>
-      ${!ust && G.length > 1 ? `<div class="chips" role="group" aria-label="Ürün grubu"><button type="button" class="chip" data-g="" aria-pressed="${!S.grup}">Tümü</button>${G.map(g => `<button type="button" class="chip" data-g="${esc(g.kod)}" aria-pressed="${S.grup === g.kod}">${esc(g.ad)}</button>`).join("")}</div>` : ""}
-      <input class="in" id="q" type="search" placeholder="Ürün adı, ölçü ya da kod ile arayın (örn. menfez 400x200)" value="${esc(S.q)}" aria-label="Ürün ara" autocomplete="off">
+    return `<div class="grid"><div class="card"><h2>${esc(t("sec"))}</h2>
+      ${!ust && G.length > 1 ? `<div class="chips" role="group"><button type="button" class="chip" data-g="" aria-pressed="${!S.grup}">${esc(t("tum"))}</button>${G.map(g => `<button type="button" class="chip" data-g="${esc(g.kod)}" aria-pressed="${S.grup === g.kod}">${esc(grupAd(g))}</button>`).join("")}</div>` : ""}
+      <input class="in" id="q" type="search" placeholder="${esc(t("araPh"))}" value="${esc(S.q)}" aria-label="${esc(t("ara"))}" autocomplete="off">
       <div id="pl">${ust && !S.q.trim() ? agacHtml() : `<div class="plist">${plHtml()}</div>`}</div></div>
-      <div class="card cartcard"><h2>Teklif listeniz ${n ? `<span class="badge">${n}</span>` : ""}</h2>${sepetHtml()}
-      <div class="bar"><span class="note">${n ? "Adetleri buradan değiştirebilirsiniz." : ""}</span><button type="button" class="btn" id="ileri"${n ? "" : " disabled"}>Devam →</button></div></div></div>`;
+      <div class="card cartcard"><h2>${esc(t("liste"))} ${n ? `<span class="badge">${n}</span>` : ""}</h2>${sepetHtml()}
+      <div class="bar"><span class="note">${n ? esc(t("adetIp")) : ""}</span><button type="button" class="btn" id="ileri"${n ? "" : " disabled"}>${esc(t("devam"))}</button></div></div></div>`;
   }
   // Gruplu görünüm: üst grup (+/−) → ürün grubu (+/−) → ürünler
   function agacHtml() {
     return `<div class="tree">${S.kat.ust.map((u, i) => { const ac = S.acU.has(i), top = u.g.reduce((t, g) => t + g.n, 0);
-      return `<div class="ug${ac ? " on" : ""}"><button type="button" class="ugh" data-u="${i}" aria-expanded="${ac}"><span class="pm" aria-hidden="true">${ac ? "−" : "+"}</span><b>${esc(u.ad)}</b><span class="note">${u.g.length} grup · ${top} ürün</span></button>
+      return `<div class="ug${ac ? " on" : ""}"><button type="button" class="ugh" data-u="${i}" aria-expanded="${ac}"><span class="pm" aria-hidden="true">${ac ? "−" : "+"}</span><b>${esc(grupAd(u))}</b><span class="note">${esc(t("grupN", { g: u.g.length, n: top }))}</span></button>
         ${ac ? `<div class="ugb">${u.g.map(g => { const gac = S.acG === g.kod;
-          return `<div class="gg${gac ? " on" : ""}"><button type="button" class="ggh" data-gg="${esc(g.kod)}" aria-expanded="${gac}"><span class="pm" aria-hidden="true">${gac ? "−" : "+"}</span><span>${esc(g.ad)}</span><span class="note">${g.n}</span></button>
+          return `<div class="gg${gac ? " on" : ""}"><button type="button" class="ggh" data-gg="${esc(g.kod)}" aria-expanded="${gac}"><span class="pm" aria-hidden="true">${gac ? "−" : "+"}</span><span>${esc(grupAd(g))}</span><span class="note">${g.n}</span></button>
             ${gac ? `<div class="plist gl">${plHtml(g.kod)}</div>` : ""}</div>`; }).join("")}</div>` : ""}</div>`; }).join("")}</div>`;
   }
   function plHtml(grp) {
     const L = grp ? S.idx.filter(u => u.kod.startsWith(grp)) : urunler();
-    if (!L.length) return `<div class="empty">Aramanıza uygun ürün bulunamadı.<br>Listede olmayan bir ürün için bir sonraki adımdaki not alanına yazabilirsiniz.</div>`;
-    return L.map(u => `<div class="prow"><div><div class="n">${esc(u.ad)}</div><div class="k">${esc(u.kod)}</div></div><button type="button" class="btn sm${S.ac === u.id ? " gh" : ""}" data-ac="${esc(u.id)}">${S.ac === u.id ? "Kapat" : "Ekle"}</button>
+    if (!L.length) return `<div class="empty">${esc(t("yok"))}<br>${esc(t("yokN"))}</div>`;
+    return L.map(u => `<div class="prow"><div><div class="n">${esc(urunAd(u))}</div><div class="k">${esc(u.kod)}</div></div><button type="button" class="btn sm${S.ac === u.id ? " gh" : ""}" data-ac="${esc(u.id)}">${S.ac === u.id ? esc(t("kapat")) : esc(t("ekle"))}</button>
       ${S.ac === u.id ? cfgHtml(u) : ""}</div>`).join("");
   }
   function cfgHtml(u) {
     const V = varList(u.kod, u.ad), R = S.kat.renkler || ["9016", "9010", "7016", "9005"];
     return `<div class="cfg" id="cfg">
-      <label>Miktar (${esc(u.birim)})<input class="in" id="cM" type="number" min="1" step="1" inputmode="numeric" value="1"></label>
-      <label>Yüzey<select class="in" id="cY">${YUZEY.map(y => `<option>${esc(y)}</option>`).join("")}</select></label>
-      <label id="cRw">RAL kodu<input class="in" id="cR" inputmode="numeric" maxlength="4" value="${esc(R[0] || "9016")}"><span class="ral">${R.slice(0, 8).map(k => `<button type="button" data-ral="${esc(k)}" aria-pressed="${k === (R[0] || "9016")}">${esc(k)}</button>`).join("")}</span></label>
-      ${V.map((v, i) => v.serbest ? `<label>${esc(v.ad)}${v.birim ? ` (${esc(v.birim)})` : ""}<input class="in" data-v="${i}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>`
-        : `<label>${esc(v.ad)}<select class="in" data-v="${i}"><option value="">Farketmez</option>${v.sec.map(o => `<option>${esc(o)}</option>`).join("")}</select></label>`).join("")}
-      <label class="full">Ölçü / özel not <span class="note" style="font-weight:400">(isteğe bağlı)</span><input class="in" id="cN" maxlength="300" placeholder="Örn. montaj şekli, özel ölçü…"></label>
-      <div class="act"><button type="button" class="btn" id="cEk">Listeye ekle</button></div></div>`;
+      <label>${esc(t("miktar"))} (${esc(birimAd(u.birim))})<input class="in" id="cM" type="number" min="1" step="1" inputmode="numeric" value="1"></label>
+      <label>${esc(t("yuzey"))}<select class="in" id="cY">${YUZEY.map(y => `<option value="${esc(y)}">${esc(yuzeyAd(y))}</option>`).join("")}</select></label>
+      <label id="cRw">${esc(t("ral"))}<input class="in" id="cR" inputmode="numeric" maxlength="4" value="${esc(R[0] || "9016")}"><span class="ral">${R.slice(0, 8).map(k => `<button type="button" data-ral="${esc(k)}" aria-pressed="${k === (R[0] || "9016")}">${esc(k)}</button>`).join("")}</span></label>
+      ${V.map((v, i) => v.serbest ? `<label>${esc(vAd(v.ad))}${v.birim ? ` (${esc(v.birim)})` : ""}<input class="in" data-v="${i}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>`
+        : `<label>${esc(vAd(v.ad))}<select class="in" data-v="${i}"><option value="">${esc(t("fark"))}</option>${v.sec.map(o => `<option value="${esc(o)}">${esc(vAd(o))}</option>`).join("")}</select></label>`).join("")}
+      <label class="full">${esc(t("olcu"))} <span class="note" style="font-weight:400">${esc(t("istege"))}</span><input class="in" id="cN" maxlength="300" placeholder="${esc(t("olcuPh"))}"></label>
+      <div class="act"><button type="button" class="btn" id="cEk">${esc(t("listeEk"))}</button></div></div>`;
   }
   function sepetHtml() {
-    if (!S.sepet.length) return `<div class="empty">Henüz ürün eklemediniz.<br>Ürün listesinden “Ekle” ile seçin.</div>`;
-    return `<div class="cart">${S.sepet.map((x, i) => `<div class="ci"><div><div class="n">${esc(x.ad)}</div><small>${esc([renkAd(x.renk), varAd(x.var)].filter(Boolean).join(" · "))}</small>${x.not ? `<small>Not: ${esc(x.not)}</small>` : ""}</div>
-      <div><button type="button" class="btn x" data-sil="${i}" aria-label="${esc(x.ad)} listeden çıkar">×</button></div>
-      <div class="q full"><input type="number" min="1" step="1" value="${esc(x.miktar)}" data-qm="${i}" aria-label="Adet"> <span class="note">${esc(x.birim)}</span></div></div>`).join("")}</div>`;
+    if (!S.sepet.length) return `<div class="empty">${esc(t("bos"))}<br>${esc(t("bosN"))}</div>`;
+    return `<div class="cart">${S.sepet.map((x, i) => { const u = S.idx.find(z => z.id === x.id) || x, ad = urunAd(u); return `<div class="ci"><div><div class="n">${esc(ad)}</div><small>${esc([renkAd(x.renk), varAd(x.var)].filter(Boolean).join(" · "))}</small>${x.not ? `<small>${esc(t("not"))}: ${esc(x.not)}</small>` : ""}</div>
+      <div><button type="button" class="btn x" data-sil="${i}" aria-label="${esc(ad)} ${esc(t("cikar"))}">×</button></div>
+      <div class="q full"><input type="number" min="1" step="1" value="${esc(x.miktar)}" data-qm="${i}" aria-label="${esc(t("adet"))}"> <span class="note">${esc(birimAd(x.birim))}</span></div></div>`; }).join("")}</div>`;
   }
   function adim2() {
     const f = S.form, v = k => esc(f[k] || "");
-    return `<div class="grid"><div class="card"><h2>İletişim bilgileriniz</h2>
+    return `<div class="grid"><div class="card"><h2>${esc(t("ilet"))}</h2>
       <div class="form">
-        <label>Firma adı *<input class="in" id="fFirma" maxlength="120" value="${v("firma")}" autocomplete="organization"></label>
-        <label>Ad soyad *<input class="in" id="fAd" maxlength="80" value="${v("ad")}" autocomplete="name"></label>
-        <label>Telefon *<input class="in" id="fTel" maxlength="20" inputmode="tel" value="${v("tel")}" autocomplete="tel" placeholder="05xx xxx xx xx"></label>
-        <label>E-posta<input class="in" id="fMail" maxlength="120" type="email" value="${v("eposta")}" autocomplete="email"></label>
-        <label>İl<input class="in" id="fIl" maxlength="40" value="${v("il")}" autocomplete="address-level1"></label>
-        <label>Proje / şantiye adı<input class="in" id="fProje" maxlength="120" value="${v("proje")}"></label>
-        <label class="full">Not<textarea class="in" id="fNot" rows="3" maxlength="1000" placeholder="Teslim tarihi, listede olmayan ürünler, özel istekler…">${v("not")}</textarea></label>
+        <label>${esc(t("firma"))} *<input class="in" id="fFirma" maxlength="120" value="${v("firma")}" autocomplete="organization"></label>
+        <label>${esc(t("adsoyad"))} *<input class="in" id="fAd" maxlength="80" value="${v("ad")}" autocomplete="name"></label>
+        <label>${esc(t("tel"))} *<input class="in" id="fTel" maxlength="20" inputmode="tel" value="${v("tel")}" autocomplete="tel" placeholder="${TRmi() ? "05xx xxx xx xx" : "+.. ..."}"></label>
+        <label>${esc(t("eposta"))}<input class="in" id="fMail" maxlength="120" type="email" value="${v("eposta")}" autocomplete="email"></label>
+        <label>${esc(t("il"))}<input class="in" id="fIl" maxlength="40" value="${v("il")}" autocomplete="address-level1"></label>
+        <label>${esc(t("proje"))}<input class="in" id="fProje" maxlength="120" value="${v("proje")}"></label>
+        <label class="full">${esc(t("not"))}<textarea class="in" id="fNot" rows="3" maxlength="1000" placeholder="${esc(t("notPh"))}">${v("not")}</textarea></label>
         <div class="hp" aria-hidden="true"><label>Web sitesi<input id="fSite" tabindex="-1" autocomplete="off"></label></div>
-        <label class="chk full"><input type="checkbox" id="fKvkk"${f.kvkk ? " checked" : ""}> <span>Teklif hazırlanması ve size dönüş yapılması amacıyla iletişim bilgilerimin Kar-Men Airtech tarafından işlenmesini kabul ediyorum (KVKK).</span></label>
+        <label class="chk full"><input type="checkbox" id="fKvkk"${f.kvkk ? " checked" : ""}> <span>${esc(t("kvkk"))}</span></label>
       </div>${S.hata ? `<div class="msg err" role="alert">${esc(S.hata)}</div>` : ""}
-      <div class="bar"><button type="button" class="btn gh" id="geri">← Ürünler</button><button type="button" class="btn" id="gonder"${S.gonder ? " disabled" : ""}>${S.gonder ? "Gönderiliyor…" : "Teklif iste"}</button></div></div>
-      <div class="card cartcard"><h2>Teklif listeniz <span class="badge">${S.sepet.length}</span></h2>${sepetHtml()}</div></div>`;
+      <div class="bar"><button type="button" class="btn gh" id="geri">${esc(t("geri"))}</button><button type="button" class="btn" id="gonder"${S.gonder ? " disabled" : ""}>${S.gonder ? esc(t("gond")) : esc(t("iste"))}</button></div></div>
+      <div class="card cartcard"><h2>${esc(t("liste"))} <span class="badge">${S.sepet.length}</span></h2>${sepetHtml()}</div></div>`;
   }
   function formOku() { const g = id => (($("#" + id) || {}).value || "").trim(); if (!$("#fFirma")) return;
     S.form = { firma: g("fFirma"), ad: g("fAd"), tel: g("fTel"), eposta: g("fMail"), il: g("fIl"), proje: g("fProje"), not: g("fNot"), kvkk: !!($("#fKvkk") || {}).checked }; sakla(); }
   function bagla() {
+    const dl = $("#dil"); if (dl) dl.onchange = () => { formOku(); DIL = dl.value; try { localStorage.setItem("karmen.webteklif.dil", DIL); } catch (e) {} dilUygula(); S.hata = ""; ciz(); };
     app.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { S.grup = b.dataset.g; S.ac = null; ciz(); });
     const q = $("#q"); if (q) q.oninput = () => { S.q = q.value; S.ac = null; plYenile(); };
     bagla2();
@@ -210,7 +280,7 @@ button,input,select,textarea{font:inherit;color:inherit}
     c.querySelectorAll("[data-ral]").forEach(b => b.onclick = () => { $("#cR").value = b.dataset.ral; c.querySelectorAll("[data-ral]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
     $("#cEk").onclick = () => {
       const m = Math.max(1, Math.round(Number($("#cM").value) || 1)), y = $("#cY").value, ral = $("#cR").value.replace(/\D/g, "").slice(0, 4);
-      if (boyali(y) && ral.length !== 4) { $("#cR").focus(); $("#cR").setCustomValidity("4 haneli RAL kodu yazın"); $("#cR").reportValidity(); return; }
+      if (boyali(y) && ral.length !== 4) { $("#cR").focus(); $("#cR").setCustomValidity(t("eRal")); $("#cR").reportValidity(); return; }
       const v = {}; c.querySelectorAll("[data-v]").forEach(s => { const d = V[Number(s.dataset.v)]; const x = s.value.trim(); if (!x) return; v[d.ad] = d.serbest ? `${x.replace(".", ",")} ${d.birim}`.trim() : x; });
       S.sepet.push({ id: u.id, kod: u.kod, ad: u.ad, birim: u.birim, miktar: m, renk: boyali(y) ? { yuzey: y, kod: ral } : { yuzey: y }, var: v, not: $("#cN").value.trim().slice(0, 300) });
       S.ac = null; sakla(); ciz();
@@ -219,16 +289,16 @@ button,input,select,textarea{font:inherit;color:inherit}
   async function gonder() {
     formOku(); const f = S.form;
     const telOk = String(f.tel).replace(/\D/g, "").length >= 10, mailOk = !f.eposta || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.eposta);
-    S.hata = !f.firma || !f.ad ? "Firma adı ve ad soyad zorunludur." : !telOk ? "Geçerli bir telefon numarası yazın." : !mailOk ? "E-posta adresini kontrol edin." : !f.kvkk ? "Devam etmek için KVKK onayını işaretleyin." : !S.sepet.length ? "Listenize en az bir ürün ekleyin." : "";
+    S.hata = !f.firma || !f.ad ? t("eZor") : !telOk ? t("eTel") : !mailOk ? t("eMail") : !f.kvkk ? t("eKvkk") : !S.sepet.length ? t("eBos") : "";
     if (S.hata) { ciz(); return; }
     S.gonder = true; ciz();
     try {
-      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kisi: { firma: f.firma, ad: f.ad, tel: f.tel, eposta: f.eposta, il: f.il, proje: f.proje }, not: f.not, kvkk: true,
+      const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kisi: { firma: f.firma, ad: f.ad, tel: f.tel, eposta: f.eposta, il: f.il, proje: f.proje }, not: (TRmi() ? "" : `[${DILLER[DIL]}] `) + (f.not || ""), kvkk: true,
         kalemler: S.sepet.map(x => ({ id: x.id, kod: x.kod, miktar: x.miktar, renk: x.renk, var: x.var, not: x.not })), site: ($("#fSite") || {}).value || "", sure: Date.now() - S.t0, sayfa: document.referrer || location.href }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.ok) throw new Error(d.hata || "Gönderilemedi");
       S.sonuc = d.no; S.sepet = []; S.form = { ...S.form, not: "", proje: "" }; sakla();
-    } catch (e) { S.hata = (e && e.message && e.message !== "Failed to fetch" ? e.message : "Bağlantı hatası") + ". Lütfen tekrar deneyin ya da WhatsApp'tan yazın: 0501 136 36 42"; }
+    } catch (e) { S.hata = (e && e.message && e.message !== "Failed to fetch" ? e.message : t("eBag")) + `. ${t("eSon")}: +90 501 136 36 42`; }
     S.gonder = false; ciz(); scrollTo(0, 0);
   }
   yukle();

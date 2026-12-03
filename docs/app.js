@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "110";
+const APP_V = "111";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -3363,7 +3363,7 @@ function startStok() {
   if (can("s.price")) dataUnsubs.push(onSnapshot(collection(fs, "stok_fiyat"), s => { SK.fiyat = Object.fromEntries(s.docs.map(d => [d.id, d.data()])); skChanged(); }, () => {}));
   dataUnsubs.push(onSnapshot(doc(fs, "config", "stok"), s => {
     const d = s.exists() ? s.data() : {};
-    SK.cfg = { depolar: Array.isArray(d.depolar) ? d.depolar : [], gruplar: d.gruplar && typeof d.gruplar === "object" ? d.gruplar : {}, kodlar: d.kodlar && typeof d.kodlar === "object" ? d.kodlar : {}, sema: Number(d.sema) || 0, katalog: d.katalog || null };
+    SK.cfg = { depolar: Array.isArray(d.depolar) ? d.depolar : [], gruplar: d.gruplar && typeof d.gruplar === "object" ? d.gruplar : {}, kodlar: d.kodlar && typeof d.kodlar === "object" ? d.kodlar : {}, sema: Number(d.sema) || 0, katalog: d.katalog || null, ceviri: d.ceviri && typeof d.ceviri === "object" ? d.ceviri : {} };
     if (SK.cfg.sema < 2 && can("s.edit")) skMigrate();
     if (!(Number(d.adV) >= 1) && isAdmin() && Object.keys(SK.cfg.kodlar).length) skGrupAdStd();
     skChanged();
@@ -3500,6 +3500,7 @@ function renderStok() {
   $("#skAdd").hidden = !can("s.edit"); $("#skAdd").onclick = () => skOpenCard(null);
   const ob = $("#skOlcuBtn"); if (ob) ob.onclick = () => skOpenOlcu();
   const kab = $("#skKaBtn"); if (kab) kab.onclick = kaTopluAc;
+  const enb = $("#skEnBtn"); if (enb) enb.onclick = enAdlarAc;
   $("#skCfgBtn").hidden = !can("s.cfg"); $("#skCfgBtn").onclick = skOpenCfg;
   { const fb = $("#skFixBtn"); if (fb) { fb.hidden = !isAdmin(); fb.onclick = skKarakterOnar; } }
   const v = $("#skView");
@@ -3682,6 +3683,7 @@ function skOpenCard(id, tab) {
         <div class="field"><label for="cKod">Stok kodu *</label><div style="display:flex;gap:6px"><input id="cKod" maxlength="40" value="${esc(v("cKod", cur ? cur.kod : ""))}" placeholder="M-010100001" style="text-transform:uppercase;font-family:var(--mono)"${dis}>${ed ? '<button type="button" class="btn ghost sm" id="cKodS" title="Stok tipi + ana grup kodu + alt grup kodu seçiliyse M-0101 00001 düzeninde, değilse ana grubun ilk harfleriyle sıradaki kodu verir">Öner</button>' : ""}</div></div>
         <div class="field"><label for="cTip">Genel grup</label><select id="cTip"${dis}><option value="">Seçin</option>${Object.entries(STK_TIP).map(([k, l]) => opt(k, k + " · " + l, v("cTip", cur ? cur.tip || "" : ""))).join("")}</select></div>
         <div class="field full"><label for="cAd">Stok adı *</label><input id="cAd" maxlength="120" value="${esc(v("cAd", cur ? cur.ad : ""))}" placeholder="Örn. Galvaniz sac 0,8 mm 1000×2000"${dis}></div>
+        <div class="field full"><label for="cAdEn">İngilizce ad <span class="note" style="font-weight:400">(boş bırakılırsa otomatik çevrilir)</span></label><input id="cAdEn" maxlength="160" value="${esc(v("cAdEn", cur ? cur.adEn || "" : ""))}" placeholder="${esc(cur && cur.ad ? enCevir(cur.ad).en : "Otomatik çevrilir")}"${dis}></div>
       </div></div>
       <div class="fgrid">
         <div class="field full"><label for="cTan">Stok tanımı</label><textarea id="cTan" maxlength="1000" placeholder="Ölçü, malzeme, kalite, kullanıldığı ürün…"${dis}>${esc(v("cTan", cur ? cur.tanim || "" : ""))}</textarea></div>
@@ -3776,7 +3778,7 @@ function skOpenCard(id, tab) {
       sv.disabled = true; let dup = null; try { dup = await skKodExists(kod, sid); } catch (x) {} sv.disabled = false;
       if (dup) { toast(`${kod} kodu zaten kullanılıyor: ${dup.ad}`); $("#cKod").focus(); return; }
       const numOr = (x, d = null) => x === "" ? d : Math.max(0, Number(x) || 0);
-      const data = { kod, ad, barkod: g("cBar").trim(), tanim: g("cTan").trim(), anaGrup: g("cAna").trim(), altGrup: g("cAlt").trim(), depo: g("cDepo").trim(), adres: g("cAdr").trim().toLocaleUpperCase("tr"), birim: g("cBir") || "Adet",
+      const data = { kod, ad, adEn: g("cAdEn").trim().toLocaleUpperCase("en"), barkod: g("cBar").trim(), tanim: g("cTan").trim(), anaGrup: g("cAna").trim(), altGrup: g("cAlt").trim(), depo: g("cDepo").trim(), adres: g("cAdr").trim().toLocaleUpperCase("tr"), birim: g("cBir") || "Adet",
         minStok: numOr(g("cMin"), 0), maxStok: numOr(g("cMax"), null), not: g("cNot").trim(),
         ted: { firma: g("tFir").trim(), cariId: (crByName(g("tFir")) || {}).id || "", yetkili: g("tYet").trim(), tel: g("tTel").trim(), eposta: g("tMail").trim(), kod: g("tKod").trim(), teslimGun: numOr(g("tGun")), moq: numOr(g("tMoq")), alternatif: g("tAlt").trim() },
         aktif: cur ? !$("#cPas").checked : true, tip: g("cTip") || skKodParts(kod).tip, anaKod: g("cAk") || skKodParts(kod).ana, altKod: g("cLk") || skKodParts(kod).alt, updatedAt: Date.now(), updatedBy: ME.name };
@@ -11327,6 +11329,109 @@ function webUstKur(U) {
 }
 const webRenk = r => !r || !r.yuzey ? null : /^(elektrostatik|yaş) boya$/i.test(r.yuzey) ? { kod: String(r.kod || "9016"), yuzey: "Elektrostatik boya", parlak: "Mat", doku: "Düz" } : { yuzey: r.yuzey, ...(r.kod ? { kod: r.kod } : {}) };
 // ---- Ayarlar: katalog yayınlama ve siteye ekleme kodu
+/* --- İngilizce adlar (TR → EN): stok adları, ana/alt/genel grup adları, varyasyonlar ---
+   Ad, terim sözlüğüyle otomatik çevrilir (en uzun ifade önce). Sözlükte olmayan kelime olduğu gibi kalır ve
+   "İngilizce adlar" ekranında listelenir; çevirisi oradan eklenir (config/stok.ceviri). Kart bazında elle ad: stok.adEn */
+const EN_SOZ = {
+  "TEK SIRA KANATLI MENFEZ DAMPERİ": "SINGLE DEFLECTION GRILLE DAMPER", "TEK SIRA KANATLI MENFEZ": "SINGLE DEFLECTION GRILLE", "ÇİFT SIRA KANATLI MENFEZ": "DOUBLE DEFLECTION GRILLE",
+  "TEK SIRA KANATLI": "SINGLE DEFLECTION", "ÇİFT SIRA KANATLI": "DOUBLE DEFLECTION", "LİNEER SLOT DİFÜZÖR": "LINEAR SLOT DIFFUSER", "GİZLİ TAVAN SLOT DİFÜZÖRÜ": "CONCEALED CEILING SLOT DIFFUSER",
+  "GİZLİ TAVAN SLOT DİFÜZÖR": "CONCEALED CEILING SLOT DIFFUSER", "SLOT DİFÜZÖRÜ": "SLOT DIFFUSER", "SLOT DİFÜZÖR": "SLOT DIFFUSER", "LİNEER MENFEZ": "LINEAR GRILLE",
+  "KARE ANEMOSTAD": "SQUARE CEILING DIFFUSER", "YUVARLAK ANEMOSTAD": "ROUND CEILING DIFFUSER", "ANEMOSTAD": "CEILING DIFFUSER", "KLİPİN": "CLIP-IN",
+  "SABİT KANATLI DIŞ HAVA PANJURU": "FIXED BLADE OUTDOOR AIR LOUVER", "HAREKETLİ KANATLI DIŞ HAVA PANJURU": "MOVABLE BLADE OUTDOOR AIR LOUVER", "DIŞ HAVA PANJURU": "OUTDOOR AIR LOUVER",
+  "BÜYÜK KANATLI": "LARGE BLADE", "KÜÇÜK KANATLI": "SMALL BLADE", "BÜYÜK KANAT": "LARGE BLADE", "KÜÇÜK KANAT": "SMALL BLADE", "HAREKETLİ KANAT": "MOVABLE BLADE", "SABİT KANAT": "FIXED BLADE",
+  "DÜZ KANATLI": "PARALLEL BLADE", "DÜZ KANAT": "PARALLEL BLADE", "ZIT KANATLI": "OPPOSED BLADE", "ZIT KANAT": "OPPOSED BLADE",
+  "DÜZ TİP MÜDAHALE KAPAĞI": "FLAT TYPE ACCESS DOOR", "KARE PETEK MÜDAHALE KAPAĞI": "EGGCRATE ACCESS DOOR", "MÜDAHALE KAPAĞI": "ACCESS DOOR", "MÜDAHALE KAPAKLARI": "ACCESS DOORS",
+  "KARE PETEK MENFEZ": "EGGCRATE GRILLE", "KARE PETEK": "EGGCRATE", "KAPI TRANSFER MENFEZİ": "DOOR TRANSFER GRILLE", "KAPI TRANSFER": "DOOR TRANSFER",
+  "YUVARLAK KANAL MENFEZİ": "ROUND DUCT GRILLE", "YUVARLAK KANAL": "ROUND DUCT", "HAVA AYAR DAMPERİ": "VOLUME CONTROL DAMPER", "YANGIN DAMPERİ": "FIRE DAMPER", "MENFEZ DAMPERİ": "GRILLE DAMPER",
+  "SİGORTALI": "FUSIBLE LINK", "TEK CİDARLI": "SINGLE WALL", "ÇİFT CİDARLI": "DOUBLE WALL", "MOTORLU": "MOTORIZED", "MANUEL": "MANUAL",
+  "KARE HAVALANDIRMA KANALI": "RECTANGULAR VENTILATION DUCT", "HAVALANDIRMA KANALI": "VENTILATION DUCT", "KARE KANAL": "RECTANGULAR DUCT", "SPİRAL KANAL": "SPIRAL DUCT", "FLEX KANAL": "FLEXIBLE DUCT",
+  "KAREDEN YUVARLAĞA": "SQUARE TO ROUND", "KARE REDÜKSİYON": "RECTANGULAR REDUCER", "KARE DİRSEK": "RECTANGULAR ELBOW", "ES PARÇA": "OFFSET", "KÖR TAPA": "END CAP", "KANAL KAPAĞI": "DUCT END CAP", "MENFEZ KUTUSU": "PLENUM BOX",
+  "KANAL VE FİTTİNGLER": "DUCTS AND FITTINGS", "KANAL VE FİTTİNGSLER": "DUCTS AND FITTINGS", "MENFEZ GRUBU": "GRILLES", "DİFÜZÖR GRUBU": "DIFFUSERS", "PANJUR GRUBU": "LOUVERS", "DAMPER GRUBU": "DAMPERS",
+  "DİĞER ÜRÜNLER": "OTHER PRODUCTS", "NORMAL KASA": "STANDARD FRAME", "KLİPİN KASA": "CLIP-IN FRAME", "MONTAJ DELİĞİ": "MOUNTING HOLES", "ARKA TEL": "REAR MESH", "KARE TEL": "SQUARE MESH",
+  "FLANŞ MONTAJ TİPİ": "FLANGE MOUNTING TYPE", "DÜZ TİP": "FLAT TYPE", "HAVA PANJURU": "AIR LOUVER",
+  "MENFEZ": "GRILLE", "MENFEZİ": "GRILLE", "MENFEZLER": "GRILLES", "DİFÜZÖR": "DIFFUSER", "DİFÜZÖRÜ": "DIFFUSER", "DİFÜZÖRLER": "DIFFUSERS", "PANJUR": "LOUVER", "PANJURU": "LOUVER", "PANJURLAR": "LOUVERS",
+  "DAMPER": "DAMPER", "DAMPERİ": "DAMPER", "DAMPERLER": "DAMPERS", "DAMPERLİ": "WITH DAMPER", "DAMPERSİZ": "WITHOUT DAMPER", "KANAL": "DUCT", "KANALI": "DUCT", "KANALLAR": "DUCTS",
+  "DİRSEK": "ELBOW", "DİRSEĞİ": "ELBOW", "REDÜKSİYON": "REDUCER", "REDÜKSİYONU": "REDUCER", "KAPAK": "CAP", "KAPAĞI": "DOOR", "PANTOLON": "BREECHES", "YAKA": "COLLAR", "FİTTİNG": "FITTING", "FİTTİNGLER": "FITTINGS",
+  "LİNEER": "LINEAR", "SLOT": "SLOT", "TEKLİ": "1-SLOT", "TEK": "SINGLE", "ÇİFT": "DOUBLE", "SIRA": "ROW", "KANATLI": "BLADE", "KANAT": "BLADE", "SABİT": "FIXED", "HAREKETLİ": "MOVABLE",
+  "DIŞ": "OUTDOOR", "HAVA": "AIR", "AYAR": "CONTROL", "YANGIN": "FIRE", "KARE": "SQUARE", "YUVARLAK": "ROUND", "DİKDÖRTGEN": "RECTANGULAR", "TAVAN": "CEILING", "GİZLİ": "CONCEALED", "DUVAR": "WALL",
+  "KAPI": "DOOR", "BANYO": "BATHROOM", "EKO": "ECO", "TİP": "TYPE", "TİPİ": "TYPE", "BÜYÜK": "LARGE", "KÜÇÜK": "SMALL", "PETEK": "EGGCRATE", "KASA": "FRAME", "KASALI": "WITH FRAME",
+  "GALVANİZ": "GALVANIZED", "PASLANMAZ": "STAINLESS STEEL", "ALÜMİNYUM": "ALUMINIUM", "ELOKSAL": "ANODIZED", "BOYALI": "PAINTED", "BOYASIZ": "UNPAINTED", "SAC": "SHEET",
+  "YÖNLENDİRİCİ": "GUIDE VANE", "YÖNLENDİRİCİLİ": "WITH GUIDE VANES", "FİLTRE": "FILTER", "FİLTRELİ": "WITH FILTER", "SİNEKLİK": "INSECT SCREEN", "MONTAJ": "MOUNTING", "TEL": "MESH",
+  "MOTOR": "MOTOR", "TRANSFER": "TRANSFER", "HAVALANDIRMA": "VENTILATION", "SPİRAL": "SPIRAL", "FLEX": "FLEXIBLE", "FLANŞ": "FLANGE", "FLANŞLI": "FLANGED", "KÖŞE": "CORNER",
+  "VE": "AND", "İLE": "WITH", "GRUBU": "", "GRUP": "GROUP", "DİĞER": "OTHER", "ÜRÜNLER": "PRODUCTS", "METRE": "METER", "ADET": "PCS",
+  "VAR": "YES", "YOK": "NO", "VİDALI": "SCREWED", "PUNTALI": "SPOT WELDED", "METRAJ": "LENGTH", "FARKETMEZ": "ANY", "NORMAL": "STANDARD", "STANDART": "STANDARD", "ÖZEL": "SPECIAL"
+};
+const enNorm = s => String(s || "").toLocaleUpperCase("tr").replace(/\s+/g, " ").trim();
+let EN_IDX = null, EN_IDX_KEY = "";
+function enIdx() {   // sözlük: yerleşik + kullanıcının eklediği (config/stok.ceviri); anahtar kelime dizisi
+  const ek = (SK.cfg && SK.cfg.ceviri) || {}, key = JSON.stringify(ek); if (EN_IDX && EN_IDX_KEY === key) return EN_IDX;
+  const M = new Map(); Object.entries({ ...EN_SOZ, ...ek }).forEach(([k, v]) => { const t = enNorm(k).split(" "); if (t[0]) M.set(t.join(" "), String(v == null ? "" : v).trim()); });
+  const maxN = Math.max(1, ...[...M.keys()].map(k => k.split(" ").length)); EN_IDX = { M, maxN }; EN_IDX_KEY = key; return EN_IDX;
+}
+// Çevrilmeden kalabilecek parçalar: ölçü, sayı, birim, işaretler
+const EN_GEC = /^([\dØ.,/×X*()+%°'"-]+|MM|CM|M|X|-|–|·|Ø\d+|\d+(MM|CM|M)|\d+[X×*]\d+([X×*]\d+)?|R\d+|L\d+|[A-Z]{1,3}-?\d+[A-Z\d-]*)$/;
+function enCevir(tr) {
+  const { M, maxN } = enIdx(), T = enNorm(tr).replace(/\s*-\s*/g, " - ").split(" ").filter(Boolean), out = [], eksik = [];
+  for (let i = 0; i < T.length;) {
+    let hit = 0;
+    for (let n = Math.min(maxN, T.length - i); n >= 1; n--) { const k = T.slice(i, i + n).join(" "); if (M.has(k)) { const v = M.get(k); if (v) out.push(v); i += n; hit = 1; break; } }
+    if (hit) continue;
+    const w = T[i], s = w.match(/^(\d+)'?L[İIÜU]$/);   // 2Lİ, 3'Lİ, 4LÜ → 2-SLOT
+    if (s) out.push(`${s[1]}-SLOT`); else if (EN_GEC.test(w)) out.push(w); else { out.push(w); if (/[A-ZÇĞİÖŞÜ]{2,}/.test(w)) eksik.push(w); }
+    i++;
+  }
+  return { en: out.join(" ").replace(/\s+-\s+-\s+/g, " - ").replace(/^\s*-\s*|\s*-\s*$/g, "").replace(/\s+/g, " ").trim(), eksik };
+}
+const enAd = it => (it && String(it.adEn || "").trim()) || enCevir(it && it.ad).en;
+const enGrup = ad => enCevir(ad).en;
+// Görünen metin için (varyasyon adı/seçeneği): sözlükte yoksa olduğu gibi
+const enMetin = s => { const r = enCevir(s); return r.eksik.length ? String(s) : r.en.charAt(0) + r.en.slice(1).toLocaleLowerCase("en"); };
+// "İngilizce adlar" ekranı: çevrilmemiş kelimeler, grup adları, önizleme
+async function enAdlarAc() {
+  const ed = can("s.cfg");
+  $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="enT" style="width:min(940px,100%)">
+    <div class="dh"><h2 id="enT">İngilizce adlar</h2><button class="x" id="enX" aria-label="Kapat">×</button></div>
+    <div class="db" id="enB"><p class="note">Stok kartları okunuyor…</p></div>
+    <div class="df"><span class="note" id="enN"></span><div class="r"><button class="btn ghost" id="enC" type="button">Kapat</button>${ed ? '<button class="btn" id="enK" type="button" disabled>Çevirileri kaydet</button>' : ""}</div></div></aside>`;
+  $("#scrim").onclick = closeDrawer; $("#enX").onclick = closeDrawer; $("#enC").onclick = closeDrawer;
+  let U; try { const s = await getDocs(collection(fs, "stok")); U = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.aktif !== false && i.ad); }
+  catch (e) { $("#enB").innerHTML = `<p class="note">Okunamadı: ${esc(writeErr(e))}</p>`; return; }
+  U.sort((a, b) => String(a.kod).localeCompare(String(b.kod)));
+  const YENI = {}, q0 = { q: "" };
+  const KM = ((SK.cfg || {}).kodlar || {}).M || {};
+  const gruplar = () => {
+    const G = []; WEB_UST.forEach(([ad]) => G.push(["Genel grup", "", ad])); G.push(["Genel grup", "", "DİĞER ÜRÜNLER"]);
+    Object.entries((SK.cfg || {}).kodlar || {}).forEach(([tip, A]) => Object.entries(A || {}).forEach(([a, x]) => { if (!x) return; G.push(["Ana grup", `${tip}-${a}`, x.ad || ""]);
+      Object.entries(x.alt || {}).forEach(([l, ad]) => G.push(["Alt grup", `${tip}-${a}${l}`, ad || ""])); }));
+    return G.filter(g => g[2]);
+  };
+  const ciz = () => {
+    const say = new Map(); let tam = 0;
+    const kelime = (txt, ornek) => enCevir(txt).eksik.forEach(w => { const x = say.get(w) || { n: 0, ornek }; x.n++; say.set(w, x); });
+    U.forEach(u => { if (u.adEn) { tam++; return; } const r = enCevir(u.ad); if (!r.eksik.length) tam++; else r.eksik.forEach(w => { const x = say.get(w) || { n: 0, ornek: u.ad }; x.n++; say.set(w, x); }); });
+    const G = gruplar(); G.forEach(g => kelime(g[2], g[2]));
+    const E = [...say.entries()].sort((a, b) => b[1].n - a[1].n), q = araFold(q0.q);
+    const L = U.filter(u => !q || araFold(u.kod + " " + u.ad + " " + enAd(u)).includes(q)).slice(0, 150);
+    $("#enB").innerHTML = `<div class="izbal"><b>Türkçe adlar otomatik İngilizceye çevrilir</b><div class="note">Klima-havalandırma terimleri sözlüğü kullanılır; ölçüler (500X300 MM, Ø400) olduğu gibi kalır. Sözlükte olmayan kelimeler aşağıda listelenir: çevirisini yazıp kaydedin, bütün kartlara aynı anda uygulanır. Tek bir kartın adını elle değiştirmek için stok kartındaki <b>İngilizce ad</b> alanını kullanın. Web sitesindeki teklif formu Türkçe dışındaki dillerde bu adları gösterir.</div></div>
+      <div class="cxst" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:10px 0"><div><span>Stok kartı</span><b class="num">${nf(U.length, 0)}</b><small>aktif</small></div><div><span>Tam çevrilen</span><b class="num">${nf(tam, 0)}</b><small>%${U.length ? Math.round(tam / U.length * 100) : 0}</small></div><div><span>Çevrilmemiş kelime</span><b class="num">${nf(E.length, 0)}</b><small>${E.length ? "aşağıda" : "yok"}</small></div></div>
+      ${E.length ? `<h3 class="sec-t">Çevrilmemiş kelimeler</h3><div class="ledger enled" role="table"><div class="lhead" role="row"><div>Türkçe</div><div>Geçtiği kart</div><div>Örnek</div><div>İngilizcesi</div></div>${E.map(([w, x]) => `<div class="row" role="row"><div><b>${esc(w)}</b></div><div class="num">${x.n}</div><div class="note">${esc(x.ornek)}</div><div><input class="f" data-enw="${esc(w)}" value="${esc(YENI[w] || "")}" placeholder="İngilizcesi"${ed ? "" : " disabled"}></div></div>`).join("")}</div>` : '<p class="note">Bütün kelimeler çevrildi.</p>'}
+      ${ed ? `<details style="margin-top:10px"><summary class="note">İfade çevirisi ekle / düzelt (örn. "KÖŞE BİRLEŞTİRME SACI" → "CORNER JOINT SHEET")</summary><div class="fgrid" style="margin-top:8px"><div class="field"><label for="enPt">Türkçe ifade</label><input id="enPt"></div><div class="field"><label for="enPe">İngilizcesi</label><input id="enPe"></div></div><button type="button" class="btn ghost sm" id="enPa">Listeye ekle</button>${Object.keys((SK.cfg || {}).ceviri || {}).length ? `<p class="note" style="margin-top:8px">Eklenmiş çeviriler: ${Object.entries(SK.cfg.ceviri).map(([k, v]) => `${esc(k)} → ${esc(v)}`).join(" · ")}</p>` : ""}</details>` : ""}
+      <h3 class="sec-t" style="margin-top:16px">Grup adları</h3><div class="ledger enled2" role="table"><div class="lhead" role="row"><div>Katman</div><div>Kod</div><div>Türkçe</div><div>İngilizce</div></div>${G.map(g => { const r = enCevir(g[2]); return `<div class="row" role="row"><div class="note">${g[0]}</div><div class="num">${esc(g[1])}</div><div>${esc(g[2])}</div><div${r.eksik.length ? ' class="eneks"' : ""}>${esc(r.en)}</div></div>`; }).join("")}</div>
+      <h3 class="sec-t" style="margin-top:16px">Stok adları</h3><input class="f" id="enQ" type="search" placeholder="Kod ya da ad ara…" value="${esc(q0.q)}" style="max-width:340px;margin:0 0 8px">
+      <div class="ledger enled2" role="table"><div class="lhead" role="row"><div>Kod</div><div></div><div>Türkçe</div><div>İngilizce</div></div>${L.map(u => { const r = enCevir(u.ad); return `<div class="row" role="row" data-ensid="${esc(u.id)}" style="cursor:pointer"><div class="num">${esc(u.kod)}</div><div class="note">${u.adEn ? "elle" : ""}</div><div>${esc(u.ad)}</div><div${!u.adEn && r.eksik.length ? ' class="eneks"' : ""}>${esc(enAd(u))}</div></div>`; }).join("")}</div>${L.length === 150 ? '<p class="note">İlk 150 kart gösteriliyor; aramayla daraltın.</p>' : ""}`;
+    document.querySelectorAll("[data-enw]").forEach(i => i.oninput = () => { const v = i.value.trim(); if (v) YENI[i.dataset.enw] = v.toLocaleUpperCase("en"); else delete YENI[i.dataset.enw]; durum(); });
+    document.querySelectorAll("[data-ensid]").forEach(r => r.onclick = () => skOpenCard(r.dataset.ensid));
+    const qi = $("#enQ"); qi.oninput = () => { clearTimeout(qi._t); qi._t = setTimeout(() => { q0.q = qi.value; ciz(); const n = $("#enQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
+    const pa = $("#enPa"); if (pa) pa.onclick = () => { const t = enNorm($("#enPt").value), e = $("#enPe").value.trim().toLocaleUpperCase("en"); if (!t || !e) return; YENI[t] = e; durum(); toast(`${t} → ${e} eklendi; kaydetmeyi unutmayın`); $("#enPt").value = ""; $("#enPe").value = ""; };
+    durum();
+  };
+  const durum = () => { const n = Object.keys(YENI).length; $("#enN").textContent = n ? `${n} yeni çeviri kaydedilmeyi bekliyor` : ""; const k = $("#enK"); if (k) k.disabled = !n; };
+  const k = $("#enK"); if (k) k.onclick = async () => { k.disabled = true;
+    try { await setDoc(doc(fs, "config", "stok"), { ceviri: { ...((SK.cfg || {}).ceviri || {}), ...YENI }, updatedAt: Date.now(), updatedBy: ME.name }, { merge: true });
+      SK.cfg.ceviri = { ...((SK.cfg || {}).ceviri || {}), ...YENI }; Object.keys(YENI).forEach(x => delete YENI[x]); toast("Çeviriler kaydedildi; web kataloğunu yeniden yayınlayın"); ciz(); }
+    catch (e) { k.disabled = false; toast(writeErr(e)); } };
+  ciz();
+}
 async function webCfg() {
   if (!can("sp.cfg")) return;
   let mevcut = null; try { const s = await getDoc(doc(fs, "web_katalog", "v1")); mevcut = s.exists() ? s.data() : null; } catch (e) { }
@@ -11358,14 +11463,16 @@ async function webCfg() {
     try {
       const sn = await getDocs(query(collection(fs, "stok"), where("kod", ">=", "M-"), where("kod", "<=", "M-")));
       const U = sn.docs.map(x => ({ id: x.id, ...x.data() })).filter(i => i.aktif !== false && i.kod && i.ad && (!G.length || G.some(g => i.kod.startsWith(g))))
-        .sort((a, b) => a.kod.localeCompare(b.kod)).map(i => [i.id, i.kod, String(i.ad).slice(0, 160), i.birim || "Adet"]);
-      const gruplar = (G.length ? G : [...new Set(U.map(u => u[1].slice(0, 4)))]).map(g => ({ kod: g, ad: trU((anaG.find(a => a.kod === g) || {}).ad || g) })).filter(g => U.some(u => u[1].startsWith(g.kod))), ust = webUstKur(U);
+        .sort((a, b) => a.kod.localeCompare(b.kod)).map(i => [i.id, i.kod, String(i.ad).slice(0, 160), i.birim || "Adet", enAd(i).slice(0, 160)]);
+      const gruplar = (G.length ? G : [...new Set(U.map(u => u[1].slice(0, 4)))]).map(g => ({ kod: g, ad: trU((anaG.find(a => a.kod === g) || {}).ad || g) })).filter(g => U.some(u => u[1].startsWith(g.kod))).map(g => ({ ...g, en: enGrup(g.ad) })), ust = webUstKur(U).map(x => ({ ...x, en: enGrup(x.ad), g: x.g.map(g => ({ ...g, en: enGrup(g.ad) })) }));
       // Firestore belge sınırı 1 MB: ürünler ~600 KB'lık parçalara bölünür (web_katalog/p0, p1…), v1 belgesi parça sayısını tutar
-      const P = []; let cur = [], boy = 0; U.forEach(u => { const n = JSON.stringify(u).length + 1; if (boy + n > 600000 && cur.length) { P.push(cur); cur = []; boy = 0; } cur.push(u[3] === "Adet" ? u.slice(0, 3) : u); boy += n; }); if (cur.length) P.push(cur);
+      const P = []; let cur = [], boy = 0; U.forEach(u => { const n = JSON.stringify(u).length + 1; if (boy + n > 600000 && cur.length) { P.push(cur); cur = []; boy = 0; } cur.push(u[3] === "Adet" ? [u[0], u[1], u[2], "", u[4]] : u); boy += n; }); if (cur.length) P.push(cur);
       if (P.length > 20) throw new Error("Katalog çok büyük; daha az ürün grubu seçin");
       d.textContent = `${nf(U.length)} ürün yayınlanıyor…`;
       for (let i = 0; i < P.length; i++) await setDoc(doc(fs, "web_katalog", "p" + i), { json: JSON.stringify(P[i]), at: Date.now() });
-      const json = JSON.stringify({ at: Date.now(), gruplar, ust, u: [], parca: P.length, varyasyon: SP.cfg.varyasyon || "", varHazir: SP_VAR_HAZIR, renkler: SP.cfg.sikRenkler || [] });
+      // Türkçe dışındaki dillerde form varyasyon adlarını/seçeneklerini bu sözlükle gösterir (gönderilen değer Türkçe kalır)
+      const enV = {}; [SP.cfg.varyasyon || "", ...SP_VAR_HAZIR].join("\n").split("\n").forEach(l => { const m = l.match(/^\s*[^|]+\|\s*([^:]+):\s*(.+)$/); if (!m) return; [m[1], ...m[2].split(",")].map(x => x.trim().replace(/^#/, "")).filter(Boolean).forEach(x => { if (!(x in enV)) enV[x] = enMetin(x); }); });
+      const json = JSON.stringify({ at: Date.now(), gruplar, ust, u: [], parca: P.length, varyasyon: SP.cfg.varyasyon || "", varHazir: SP_VAR_HAZIR, renkler: SP.cfg.sikRenkler || [], enV });
       await setDoc(doc(fs, "web_katalog", "v1"), { json, at: Date.now(), by: ME.name, n: U.length, gruplar: G, parca: P.length });
       for (let i = P.length; i < P.length + 5; i++) deleteDoc(doc(fs, "web_katalog", "p" + i)).catch(() => {});
       d.textContent = `${nf(U.length)} ürün yayınlandı`; toast("Web kataloğu yayınlandı");
