@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "113";
+const APP_V = "114";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -810,6 +810,102 @@ function startMessages() {
   dataUnsubs.push(onSnapshot(query(collection(fs, "messages"), where("to", "==", "all")), onSnap("all"), err));
   dataUnsubs.push(onSnapshot(query(collection(fs, "messages"), where("participants", "array-contains", ME.email)), onSnap("mine"), err));
   dataUnsubs.push(onSnapshot(doc(fs, "reads", ME.uid), s => { MSG.reads = s.exists() ? (s.data().convs || {}) : {}; msgChanged(); }, () => {}));
+  startToplanti();
+}
+/* --- Toplantı planlama (Mesajlar paneli): yönetici planlar, davetliler katılım bildirir --- */
+const TOP = { a: new Map(), b: new Map(), list: [], form: null };
+function startToplanti() {
+  TOP.a.clear(); TOP.b.clear(); TOP.list = [];
+  const set = M => s => { M.clear(); s.docs.forEach(d => M.set(d.id, { id: d.id, ...d.data() })); topChanged(); };
+  if (isAdmin()) dataUnsubs.push(onSnapshot(collection(fs, "toplanti"), set(TOP.a), () => {}));
+  else { dataUnsubs.push(onSnapshot(query(collection(fs, "toplanti"), where("herkes", "==", true)), set(TOP.a), () => {}));
+    dataUnsubs.push(onSnapshot(query(collection(fs, "toplanti"), where("kisiler", "array-contains", ME.email)), set(TOP.b), () => {})); }
+}
+const topBas = t => `${t.tarih || ""} ${t.saat || "00:00"}`, topBit = t => { const d = new Date(`${t.tarih}T${t.saat || "00:00"}:00`); d.setMinutes(d.getMinutes() + (Number(t.sure) || 60)); return d.getTime(); };
+const topGelecek = t => topBit(t) >= Date.now();
+const topBenim = t => !!t.herkes || (t.kisiler || []).includes(ME.email);
+const topBekleyen = () => TOP.list.filter(t => !t.iptal && topGelecek(t) && topBenim(t) && t.olusturan !== ME.email && !(t.yanit || {})[ME.email]).length;
+function topChanged() {
+  const M = new Map([...TOP.a, ...TOP.b]); TOP.list = [...M.values()].sort((x, y) => topBas(x).localeCompare(topBas(y)));
+  msgChanged();
+}
+const topGun = t => { try { return new Date(`${t.tarih}T12:00:00`).toLocaleDateString("tr-TR", { weekday: "long", day: "numeric", month: "long" }); } catch (e) { return t.tarih; } };
+const TOP_Y = { evet: ["Katılacağım", "var(--k-fabrikada)"], belki: ["Belki", "var(--k-gec)"], hayir: ["Katılamıyorum", "var(--k-izinsiz)"] };
+function topSatir() {   // sohbet listesindeki sabit satır
+  const L = TOP.list.filter(t => !t.iptal && topGelecek(t)), n = topBekleyen(), s = L[0];
+  return `<button class="conv${n ? " unread" : ""}" data-peer="toplanti" aria-current="${MSG.peer === "toplanti"}"><span class="cav top" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+    <span style="min-width:0"><span class="cn" style="display:block">Toplantılar</span><span class="cp" style="display:block">${s ? esc(`${s.tarih === TODAY ? "Bugün" : fmtS(s.tarih)} ${s.saat} · ${s.baslik}`) : "Planlanmış toplantı yok"}</span></span>
+    <span class="cr">${L.length ? `${L.length} yaklaşan` : ""}${n ? `<span class="mbadge">${n}</span>` : ""}</span></button>`;
+}
+function topKart(t) {
+  const Y = t.yanit || {}, ben = Y[ME.email], adm = isAdmin(), gec = !topGelecek(t);
+  const kisi = t.herkes ? msgPeople().map(p => p.email).concat(ME.email) : (t.kisiler || []), uniq = [...new Set(kisi)];
+  const say = k => uniq.filter(e => (Y[e] || {}).d === k).length;
+  return `<article class="tpc${t.iptal ? " ipt" : ""}${gec ? " gec" : ""}"><div class="tpd"><b>${esc(String(Number((t.tarih || "").slice(8)) || ""))}</b><span>${esc(["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"][Number((t.tarih || "").slice(5, 7)) - 1] || "")}</span><i>${esc(t.saat || "")}</i></div>
+    <div class="tpb"><h4>${esc(t.baslik)}${t.iptal ? ' <span class="tpip">İPTAL</span>' : ""}</h4>
+      <div class="note">${esc(topGun(t))} · ${esc(t.saat)} · ${esc(String(t.sure || 60))} dk${t.yer ? " · " + esc(t.yer) : ""}</div>
+      ${t.link ? `<div class="note"><a href="${esc(/^https?:\/\//i.test(t.link) ? t.link : "https://" + t.link)}" target="_blank" rel="noopener">Online bağlantı</a></div>` : ""}
+      ${t.gundem ? `<div class="tpg">${esc(t.gundem)}</div>` : ""}
+      <div class="note" style="margin-top:6px">${t.herkes ? "Tüm ekip" : `${uniq.length} kişi`} · <b style="color:var(--k-fabrikada)">${say("evet")} katılıyor</b> · ${say("belki")} belki · ${say("hayir")} katılamıyor · ${uniq.length - say("evet") - say("belki") - say("hayir")} cevap vermedi · Planlayan: ${esc(t.olusturanAd || nameOf(t.olusturan))}</div>
+      ${adm || !t.herkes ? `<details class="tpk"><summary class="note">Katılımcılar</summary>${uniq.map(e => { const y = Y[e]; return `<span class="tpkc" style="--tc:${y ? TOP_Y[y.d][1] : "var(--ink-3)"}">${esc(nameOf(e))}${y ? " · " + TOP_Y[y.d][0] : ""}</span>`; }).join("")}</details>` : ""}
+      ${!t.iptal && !gec && topBenim(t) ? `<div class="tpr" role="group" aria-label="Katılım durumunuz">${Object.entries(TOP_Y).map(([k, [l]]) => `<button type="button" class="btn sm${ben && ben.d === k ? "" : " ghost"}" data-tpy="${esc(t.id)}" data-y="${k}">${l}</button>`).join("")}</div>` : ""}
+      ${adm ? `<div class="tpa">${!t.iptal && !gec ? `<button type="button" class="linkbtn" data-tpe="${esc(t.id)}">Düzenle</button><button type="button" class="linkbtn" data-tpi="${esc(t.id)}">İptal et</button>` : ""}<button type="button" class="linkbtn" data-tps="${esc(t.id)}">Sil</button></div>` : ""}</div></article>`;
+}
+function topFormHtml() {
+  const f = TOP.form, P = msgPeople();
+  return `<div class="tpf"><h4>${f.id ? "Toplantıyı düzenle" : "Yeni toplantı"}</h4><div class="fgrid">
+    <div class="field full"><label for="tpB">Konu *</label><input id="tpB" maxlength="120" value="${esc(f.baslik || "")}" placeholder="Örn. Haftalık üretim toplantısı"></div>
+    <div class="field"><label for="tpT">Tarih *</label><input id="tpT" type="date" value="${esc(f.tarih || TODAY)}"></div>
+    <div class="field"><label for="tpS">Saat *</label><input id="tpS" type="time" value="${esc(f.saat || "14:00")}"></div>
+    <div class="field"><label for="tpD">Süre (dk)</label><input id="tpD" type="number" min="5" step="5" value="${esc(String(f.sure || 60))}"></div>
+    <div class="field"><label for="tpY">Yer</label><input id="tpY" maxlength="80" value="${esc(f.yer ?? "Toplantı odası")}"></div>
+    <div class="field full"><label for="tpL">Online bağlantı <span class="note" style="font-weight:400">(isteğe bağlı)</span></label><input id="tpL" maxlength="300" value="${esc(f.link || "")}" placeholder="Meet / Zoom / Teams bağlantısı"></div>
+    <div class="field full"><label for="tpG">Gündem</label><textarea id="tpG" rows="4" maxlength="1500" placeholder="1. Geçen haftanın üretimi&#10;2. Geciken siparişler…">${esc(f.gundem || "")}</textarea></div>
+    <div class="field full"><label>Katılımcılar *</label><label class="chk"><input type="checkbox" id="tpH"${f.herkes !== false ? " checked" : ""}> Tüm ekip</label>
+      <div class="tpkl" id="tpKl"${f.herkes !== false ? " hidden" : ""}>${P.map(p => `<label class="chk"><input type="checkbox" data-tpk="${esc(p.email)}"${(f.kisiler || []).includes(p.email) ? " checked" : ""}> ${esc(p.name)}</label>`).join("")}</div></div>
+    <div class="field full"><label class="chk"><input type="checkbox" id="tpM" checked> ${f.id ? "Değişikliği mesajla bildir" : "Davetlilere mesajla davet gönder (telefon bildirimi de gider)"}</label></div></div>
+    <div class="r" style="gap:8px;justify-content:flex-end;margin-top:8px"><button type="button" class="btn ghost" id="tpV">Vazgeç</button><button type="button" class="btn" id="tpK">${f.id ? "Kaydet" : "Toplantıyı planla"}</button></div></div>`;
+}
+const topMetin = (t, bas) => `${bas}: ${t.baslik}\n${topGun(t)} ${t.saat} · ${t.sure} dk${t.yer ? " · " + t.yer : ""}${t.link ? "\n" + t.link : ""}${t.gundem ? "\nGündem: " + String(t.gundem).slice(0, 900) : ""}\nKatılım durumunuzu Mesajlar → Toplantılar'dan bildirin.`;
+async function topDuyur(t, bas) {
+  const txt = topMetin(t, bas).slice(0, 1990);
+  if (t.herkes) await sendMsg("all", txt); else for (const e of (t.kisiler || []).filter(x => x !== ME.email)) await sendMsg(e, txt);
+}
+function renderToplanti() {
+  const adm = isAdmin(), Y = TOP.list.filter(t => topGelecek(t)), G = TOP.list.filter(t => !topGelecek(t)).reverse().slice(0, 15);
+  $("#thHead").innerHTML = `<button class="back" id="thBack" type="button" aria-label="Sohbetlere dön">‹</button><span class="cav top" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+    <span style="min-width:0"><span class="tn" style="display:block">Toplantılar</span><span class="ts" style="display:block">${adm ? "Toplantıyı yalnızca yöneticiler planlar" : "Davet edildiğiniz toplantılar"}</span></span>${adm && !TOP.form ? '<button type="button" class="btn sm" id="tpYeni" style="margin-left:auto">+ Toplantı planla</button>' : ""}`;
+  $("#thBack").onclick = () => { $("#msgwrap").classList.remove("show-thread"); };
+  $("#thForm").hidden = true; MSG.sig = "toplanti";
+  const body = $("#thBody");
+  body.innerHTML = `<div class="tpw">${TOP.form ? topFormHtml() : ""}
+    ${Y.length ? Y.map(topKart).join("") : `<div class="th-empty">Yaklaşan toplantı yok.${adm ? " Sağ üstteki “+ Toplantı planla” ile oluşturun." : ""}</div>`}
+    ${G.length ? `<details class="tpgec"><summary class="note">Geçmiş toplantılar (${G.length})</summary>${G.map(topKart).join("")}</details>` : ""}</div>`;
+  const yb = $("#tpYeni"); if (yb) yb.onclick = () => { TOP.form = { herkes: true }; renderToplanti(); $("#tpB").focus(); };
+  body.querySelectorAll("[data-tpy]").forEach(b => b.onclick = async () => { const t = TOP.list.find(x => x.id === b.dataset.tpy); if (!t) return;
+    try { await updateDoc(doc(fs, "toplanti", t.id), { yanit: { ...(t.yanit || {}), [ME.email]: { d: b.dataset.y, at: Date.now(), ad: ME.name } } }); toast("Katılım durumunuz bildirildi"); } catch (e) { toast(writeErr(e)); } });
+  body.querySelectorAll("[data-tpe]").forEach(b => b.onclick = () => { const t = TOP.list.find(x => x.id === b.dataset.tpe); if (!t) return; TOP.form = { ...t }; renderToplanti(); body.scrollTop = 0; });
+  body.querySelectorAll("[data-tpi]").forEach(b => { let a = false; b.onclick = async () => { if (!a) { a = true; b.textContent = "İptal edilsin mi?"; setTimeout(() => { a = false; b.textContent = "İptal et"; }, 3000); return; }
+    const t = TOP.list.find(x => x.id === b.dataset.tpi); if (!t) return; try { await updateDoc(doc(fs, "toplanti", t.id), { iptal: true, updatedAt: Date.now(), updatedBy: ME.name }); await topDuyur(t, "Toplantı İPTAL edildi"); toast("Toplantı iptal edildi, davetlilere bildirildi"); } catch (e) { toast(writeErr(e)); } }; });
+  body.querySelectorAll("[data-tps]").forEach(b => { let a = false; b.onclick = async () => { if (!a) { a = true; b.textContent = "Silinsin mi?"; setTimeout(() => { a = false; b.textContent = "Sil"; }, 3000); return; }
+    try { await deleteDoc(doc(fs, "toplanti", b.dataset.tps)); } catch (e) { toast(writeErr(e)); } }; });
+  if (TOP.form) {
+    const h = $("#tpH"); h.onchange = () => { $("#tpKl").hidden = h.checked; };
+    $("#tpV").onclick = () => { TOP.form = null; renderToplanti(); };
+    $("#tpK").onclick = async () => {
+      const f = { baslik: $("#tpB").value.trim(), tarih: $("#tpT").value, saat: $("#tpS").value, sure: Math.max(5, Number($("#tpD").value) || 60), yer: $("#tpY").value.trim(), link: $("#tpL").value.trim(), gundem: $("#tpG").value.trim(), herkes: h.checked,
+        kisiler: h.checked ? [] : [...document.querySelectorAll("[data-tpk]:checked")].map(x => x.dataset.tpk) };
+      if (!f.baslik || !f.tarih || !f.saat) { toast("Konu, tarih ve saat zorunlu"); return; }
+      if (!f.herkes && !f.kisiler.length) { toast("En az bir katılımcı seçin"); return; }
+      if (!f.herkes && !f.kisiler.includes(ME.email)) f.kisiler.push(ME.email);
+      const msg = $("#tpM").checked, k = $("#tpK"); k.disabled = true;
+      try {
+        if (TOP.form.id) { await updateDoc(doc(fs, "toplanti", TOP.form.id), { ...f, updatedAt: Date.now(), updatedBy: ME.name }); if (msg) await topDuyur(f, "Toplantı güncellendi"); toast("Toplantı güncellendi"); }
+        else { await addDoc(collection(fs, "toplanti"), { ...f, olusturan: ME.email, olusturanAd: ME.name, at: Date.now(), iptal: false, yanit: {} }); if (msg) await topDuyur(f, "Toplantı daveti"); toast(msg ? "Toplantı planlandı, davet gönderildi" : "Toplantı planlandı"); }
+        TOP.form = null; renderToplanti();
+      } catch (e) { k.disabled = false; toast(writeErr(e)); }
+    };
+  }
 }
 const msgOpen = () => !$("#msgPanel").hidden;
 function viewingConv(key) { return msgOpen() && !document.hidden && keyOfPeer(MSG.peer) === key && !(innerWidth <= 760 && !$("#msgwrap")?.classList.contains("show-thread")); }
@@ -825,7 +921,7 @@ function incoming(m) {
   } catch (e) {}
 }
 function msgChanged() {
-  const n = totalUnread();
+  const n = totalUnread() + (typeof topBekleyen === "function" ? topBekleyen() : 0);
   const b = $("#mBadge"); b.hidden = !n; b.textContent = n > 99 ? "99+" : n;
   document.title = (n ? "(" + n + ") " : "") + "Kar-Men Proje Takip";
   notifSoon();
@@ -981,7 +1077,7 @@ function renderMessages() {
   }
   // sohbet listesi
   const rows = convRows();
-  $("#convList").innerHTML = rows.map(r => {
+  $("#convList").innerHTML = topSatir() + rows.map(r => {
     const prev = r.last ? (r.all && lower(r.last.from) !== ME.email ? nameOf(r.last.from) + ": " : lower(r.last.from) === ME.email ? "Siz: " : "") + msgText(r.last) : (r.all ? "Ekibin ortak kanalı" : "Henüz mesaj yok");
     return `<button class="conv${r.unread ? " unread" : ""}" data-peer="${esc(r.peer)}" aria-current="${r.peer === MSG.peer}">
       <span class="cav${r.all ? " all" : ""}" style="--c:${colorOf(r.name)}">${r.all ? "EKİP" : esc(initials(r.name))}</span>
@@ -991,6 +1087,7 @@ function renderMessages() {
   $("#convList").querySelectorAll("[data-peer]").forEach(b => b.onclick = () => {
     MSG.peer = b.dataset.peer; MSG.sig = ""; $("#msgwrap").classList.add("show-thread"); renderMessages(); $("#thText").focus();
   });
+  if (MSG.peer === "toplanti") { renderToplanti(); return; }
   // konuşma başlığı
   const key = keyOfPeer(MSG.peer), cur = rows.find(r => r.peer === MSG.peer) || rows[0];
   const memberCount = Object.keys(state.access || {}).length;

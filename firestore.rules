@@ -90,6 +90,14 @@ service cloud.firestore {
       allow delete: if isMember() && (resource.data.from == myEmail() || (isAdmin() && resource.data.to == 'all'));
     }
 
+    // Toplantılar: yalnızca yönetici planlar; davetli yalnızca kendi katılım cevabını yazar
+    match /toplanti/{id} {
+      allow read: if isAdmin() || (isMember() && (resource.data.herkes == true || myEmail() in resource.data.kisiler));
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isMember() && (resource.data.herkes == true || myEmail() in resource.data.kisiler)
+        && onlyKeys(['yanit']) && request.resource.data.yanit.diff(resource.data.yanit).affectedKeys().hasOnly([myEmail()]));
+    }
+
     // Mesaj ekleri (fotoğraf, doküman, ses kaydı): mesajla aynı kişiler okur, belge başına 1 MB sınırı
     match /msg_files/{fileId} {
       allow read: if isMember() && (resource.data.to == 'all' || myEmail() in resource.data.participants);
