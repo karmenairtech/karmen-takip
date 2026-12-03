@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "111";
+const APP_V = "112";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -5407,13 +5407,14 @@ function crOpen(id, tip) {
     yet = yet.map((y, k) => ({ ad: ($("#yA" + k) || {}).value || "", gorev: ($("#yG" + k) || {}).value || "", tel: ($("#yT" + k) || {}).value || "", eposta: ($("#yE" + k) || {}).value || "" })); };
   function paint() {
     const cur = it ? crFind(it.id) || it : null, isT = cur ? !!cur.tedarikci : tip !== "mus", isM = cur ? !!cur.musteri : tip === "mus";
-    const tabs = cur ? [["bil", "Bilgiler"], ...(isT && lvl("satinalma") !== "none" ? [["sa", "Satın alma"], ["puan", "Puan"]] : []), ...(isM ? [["ie", "Siparişler / iş emirleri"]] : [])] : [];
+    const tabs = cur ? [["bil", "Bilgiler"], ...(isT && lvl("satinalma") !== "none" ? [["sa", "Satın alma"], ["puan", "Puan"]] : []), ...(isM ? [...(can("sp.fiyat") || can("mh.fiyat") ? [["tt", "Sipariş detay · Tutar"]] : []), ["ad", "Sipariş detay · Adet"], ["ie", "Siparişler / iş emirleri"]] : [])] : [];
+    if ((T === "tt" || T === "ad") && lvl("muhasebe") !== "none") startMH();
     $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div>
     <aside class="drawer${$("#drawerHost .drawer") ? " noanim" : ""}" role="dialog" aria-modal="true" aria-labelledby="krT" style="width:min(760px,100%)">
       <div class="dh"><h2 id="krT">${cur ? `<span class="num skk">${esc(cur.kod || "")}</span> ${esc(cur.unvan)}` : isM && !isT ? "Yeni müşteri" : "Yeni tedarikçi"}</h2><button class="x" id="krX" aria-label="Kapat">×</button></div>
       ${cur ? crHead(cur, isT) : ""}
       ${tabs.length > 1 ? `<div class="seg sktabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" data-kt="${k}" aria-pressed="${T === k}">${l}</button>`).join("")}</div>` : ""}
-      <div class="db">${T === "bil" ? formHtml(cur, isT, isM) : T === "sa" ? saHtml(cur) : T === "puan" ? puanHtml(cur) : ieHtml(cur)}</div>
+      <div class="db">${T === "bil" ? formHtml(cur, isT, isM) : T === "sa" ? saHtml(cur) : T === "puan" ? puanHtml(cur) : T === "tt" ? crTutarHtml(cur) : T === "ad" ? crAdetHtml(cur) : ieHtml(cur)}</div>
       ${T === "bil" ? `<div class="df"><span>${cur && can("c.delete") ? '<button class="btn danger" id="kDel" type="button">Sil</button>' : ""}</span><div class="r"><button class="btn ghost" id="kC" type="button">${ed ? "Vazgeç" : "Kapat"}</button>${ed ? '<button class="btn" id="kS" type="button">Kaydet</button>' : ""}</div></div>` : ""}
     </aside>`;
     $("#scrim").onclick = closeDrawer; $("#krX").onclick = closeDrawer;
@@ -5422,6 +5423,8 @@ function crOpen(id, tip) {
     if (T === "puan") bindPuan(cur);
     document.querySelectorAll("#drawerHost [data-po]").forEach(el => el.onclick = () => saOpenPO(el.dataset.po));
     document.querySelectorAll("#drawerHost [data-fa]").forEach(el => el.onclick = () => saOpenFatura(el.dataset.fa));
+    document.querySelectorAll("#drawerHost [data-crsp]").forEach(el => el.onclick = () => spOpen(el.dataset.crsp));
+    document.querySelectorAll("#drawerHost [data-crtk]").forEach(el => el.onclick = () => tkOpen(el.dataset.crtk));
     document.querySelectorAll("#drawerHost [data-ie]").forEach(el => el.onclick = () => { closeDrawer(); location.hash = "planlama"; setTimeout(() => plOpenIe(el.dataset.ie), 80); });
     const np = $("#kNewTalep"); if (np) np.onclick = () => saOpenPOForm(null, { cariId: cur.id });
   }
@@ -5539,6 +5542,65 @@ function crOpen(id, tip) {
       ${L.length ? L.map(e => { const s = plStats(e); return `<div class="nowr" data-ie="${esc(e.id)}" role="button" tabindex="0"><span class="lk num">${esc(e.no)}</span><div><b>${esc(e.urunAd)}</b><div class="note">${esc(e.siparisNo || "Stoka üretim")} · ${nf(e.miktar)} ${esc(e.birim || "Adet")} · %${s.pct} · ${PL_EDUR[e.durum][0]}</div></div><span class="num ${s.late || s.over ? "late" : "note"}">${e.termin ? fmtS(e.termin) : "—"}</span></div>`; }).join("") : '<p class="note">Bu müşteriye bağlı iş emri bulunamadı.</p>'}`;
   }
   paint();
+}
+
+/* --- Cari: sipariş detayı (Tutarlar / Adetler) --- */
+const crTLs = (n, pb, kur) => (n == null ? 0 : saTRY(n, pb || "TRY", kur) || 0);
+function crOzet(c) {
+  const kf = crFold(c.unvan), sip = SP.list.filter(s => s.cariId === c.id || (!s.cariId && crFold(s.cariAd || "") === kf));
+  const S = sip.filter(s => s.durum !== "taslak"), Sg = S.filter(s => s.durum !== "iptal"), T = (TK.list || []).filter(t => t.cariId === c.id && t.durum !== "taslak");
+  const fy = s => SP.fiyat[s.id] || {}, kur = s => fy(s).kur, sipTL = s => { const t = spTotals(s.id); return t ? crTLs(t.net, t.pb, kur(s)) : 0; };
+  const kalemNet = (s, k, q) => { const F = fy(s); if (F.toplu != null && F.toplu !== "") { const top = (s.kalemler || []).reduce((a, x) => a + (Number(x.miktar) || 0), 0); return top ? Number(F.toplu) * q / top : 0; }
+    const P = (F.k || {})[k.k] || {}; return P.fiyat != null && P.fiyat !== "" ? q * Number(P.fiyat) * (1 - (Number(P.isk) || 0) / 100) : 0; };
+  const acikTL = s => ["iptal", "kapandi"].includes(s.durum) ? 0 : (s.kalemler || []).reduce((a, k) => a + crTLs(kalemNet(s, k, spSevkKalan(k)), fy(s).pb, kur(s)), 0);
+  const sevkTL = s => (s.kalemler || []).reduce((a, k) => a + crTLs(kalemNet(s, k, Math.min(Number(k.sevk) || 0, Number(k.miktar) || 0)), fy(s).pb, kur(s)), 0);
+  const ids = new Set(sip.map(s => s.id)), R = typeof mhSatirlar === "function" ? mhSatirlar().filter(r => ids.has(r.s.id)) : [];
+  const tkTL = t => crTLs(tkTot(t.kalemler).net, t.pb, t.kur), tAc = T.filter(t => ["gonderildi", "onaylandi"].includes(tkDurum(t))), tSip = T.filter(t => t.durum === "siparis" || t.siparisNo), tKay = T.filter(t => t.durum === "kaybedildi");
+  const sonSevk = s => (s.sevkiyatlar || []).reduce((m, x) => x.tarih > m ? x.tarih : m, ""), biten = Sg.filter(s => (s.kalemler || []).length && (s.kalemler || []).every(k => spSevkKalan(k) <= 0) && sonSevk(s));
+  const acikS = Sg.filter(s => !["kapandi"].includes(s.durum) && (s.kalemler || []).some(k => spSevkKalan(k) > 0)), gec = acikS.filter(s => s.termin && s.termin < TODAY);
+  const K = Sg.flatMap(s => (s.kalemler || []).map(k => ({ s, k }))), sum = (A, f) => A.reduce((a, x) => a + (Number(f(x)) || 0), 0);
+  const urun = new Map(); K.forEach(({ k }) => { const key = k.kod || k.ad; const x = urun.get(key) || { kod: k.kod || "", ad: k.ad || "", birim: k.birim || "Adet", q: 0, sv: 0 }; x.q += Number(k.miktar) || 0; x.sv += Math.min(Number(k.sevk) || 0, Number(k.miktar) || 0); urun.set(key, x); });
+  const ay = []; for (let i = 11; i >= 0; i--) { const d = new Date(TODAY + "T12:00:00"); d.setDate(1); d.setMonth(d.getMonth() - i); ay.push(d.toISOString().slice(0, 7)); }
+  return { sip, S, Sg, T, tAc, tSip, tKay, acikS, gec, biten, K, R, urun: [...urun.values()].sort((a, b) => b.q - a.q), ay,
+    tkTL, sipTL, acikTL, sevkTL, sonSevk, sum,
+    ayTL: ay.map(m => sum(Sg.filter(s => String(s.tarih || "").slice(0, 7) === m), sipTL)),
+    zam: biten.length ? Math.round(biten.filter(s => !s.termin || sonSevk(s) <= s.termin).length / biten.length * 100) : null,
+    sure: biten.length ? Math.round(biten.reduce((a, s) => a + Math.max(0, dnum(sonSevk(s)) - dnum(s.tarih || sonSevk(s))), 0) / biten.length) : null };
+}
+const crKpi = (A) => `<div class="crk">${A.map(([k, v, s, cl]) => `<div class="kpi"><div class="k">${esc(k)}</div><div class="v ${cl || ""}">${esc(v)}</div>${s ? `<div class="s">${esc(s)}</div>` : ""}</div>`).join("")}</div>`;
+function crTutarHtml(c) {
+  if (!(can("sp.fiyat") || can("mh.fiyat"))) return '<p class="note">Tutarları görmek için fiyat yetkisi gerekir.</p>';
+  const O = crOzet(c), TL = n => money(n, "TRY");
+  if (!O.S.length && !O.T.length) return '<div class="empty"><h3>Bu müşteriye ait teklif ya da sipariş yok</h3></div>';
+  const tkT = O.sum(O.T, O.tkTL), tkA = O.sum(O.tAc, O.tkTL), spT = O.sum(O.Sg, O.sipTL), acT = O.sum(O.Sg, O.acikTL), svT = O.sum(O.Sg, O.sevkTL);
+  const fat = O.R.filter(r => r.fat), fatT = O.sum(fat, mhTL), bekT = O.sum(O.R.filter(r => !r.fat), mhTL), donT = O.sum(O.tSip, O.tkTL);
+  const mx = Math.max(1, ...O.ayTL), isk = typeof crIsk === "function" ? crIsk(c) : null;
+  return `<p class="note" style="margin:0 0 10px">Tutarlar KDV hariç, TL karşılığıdır (döviz tutarları patron panosundaki kurla çevrilir). Taslak ve iptal siparişler sayılmaz.</p>
+    ${crKpi([["Verilen teklif tutarı", TL(tkT), `${O.T.length} teklif`], ["Açık teklif tutarı", TL(tkA), `${O.tAc.length} teklif cevap bekliyor`], ["Toplam sipariş tutarı", TL(spT), `${O.Sg.length} sipariş`],
+      ["Açık sipariş tutarı", TL(acT), "Henüz sevk edilmemiş kısım", acT ? "bad" : "ok"], ["Sevk edilen tutar", TL(svT), ""], ["Kesilen fatura tutarı", TL(fatT), `${new Set(fat.map(r => r.fat.faturaNo || r.id)).size} fatura`],
+      ["Fatura bekleyen", TL(bekT), "Sevk edildi, faturası kesilmedi", bekT ? "bad" : "ok"], ["Tekliften siparişe", O.T.length ? `%${Math.round(donT / (tkT || 1) * 100)}` : "—", `tutar olarak · ${O.tSip.length}/${O.T.length} teklif`],
+      ["Ortalama sipariş", O.Sg.length ? TL(spT / O.Sg.length) : "—", ""], ["Cari iskontosu", isk != null ? `%${nf(isk, 2)}` : "—", "genel + özel"]])}
+    <h3 class="sec-t" style="margin-top:14px">Son 12 ay sipariş tutarı</h3>
+    <div class="crbar">${O.ay.map((m, i) => `<div title="${esc(m)} · ${esc(TL(O.ayTL[i]))}"><i style="height:${Math.round(O.ayTL[i] / mx * 100)}%"></i><span>${["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"][Number(m.slice(5)) - 1]}</span></div>`).join("")}</div>
+    ${O.acikS.length ? `<h3 class="sec-t" style="margin-top:14px">Açık siparişler</h3><div class="ledger crled" role="table"><div class="lhead" role="row"><div>Sipariş</div><div>Termin</div><div>Tutar</div><div>Açık tutar</div><div>Durum</div></div>
+      ${O.acikS.map(s => { const d = SP_DUR[spDurum(s)] || ["", ""]; return `<div class="row" role="row" data-crsp="${esc(s.id)}"><div><b class="num">${esc(s.no)}</b><div class="note">${esc((s.proje && s.proje.ad) || "")}</div></div><div class="num${s.termin && s.termin < TODAY ? " bad" : ""}">${s.termin ? fmtS(s.termin) : "—"}</div><div class="num">${esc(TL(O.sipTL(s)))}</div><div class="num"><b>${esc(TL(O.acikTL(s)))}</b></div><div><span class="kst" style="--tc:${d[1]}">${esc(d[0])}</span></div></div>`; }).join("")}</div>` : ""}
+    ${O.tAc.length ? `<h3 class="sec-t" style="margin-top:14px">Cevap bekleyen teklifler</h3><div class="ledger crled" role="table"><div class="lhead" role="row"><div>Teklif</div><div>Tarih</div><div>Tutar</div><div></div><div>Durum</div></div>
+      ${O.tAc.map(t => { const d = TK_DUR[tkDurum(t)] || ["", ""]; return `<div class="row" role="row" data-crtk="${esc(t.id)}"><div><b class="num">${esc(t.no)}</b><div class="note">${esc(t.santiye || "")}</div></div><div class="num">${fmtS(t.tarih)}</div><div class="num"><b>${esc(TL(O.tkTL(t)))}</b></div><div></div><div><span class="kst" style="--tc:${d[1]}">${esc(d[0])}</span></div></div>`; }).join("")}</div>` : ""}`;
+}
+function crAdetHtml(c) {
+  const O = crOzet(c);
+  if (!O.S.length && !O.T.length) return '<div class="empty"><h3>Bu müşteriye ait teklif ya da sipariş yok</h3></div>';
+  const q = O.sum(O.K, x => x.k.miktar), sv = O.sum(O.K, x => Math.min(Number(x.k.sevk) || 0, Number(x.k.miktar) || 0)), ur = O.sum(O.K, x => Math.min(Math.max(typeof spUretilen === "function" ? spUretilen(x.k) : 0, Number(x.k.sevk) || 0), Number(x.k.miktar) || 0));
+  const sevkN = O.sum(O.Sg, s => (s.sevkiyatlar || []).length), son = O.Sg.map(O.sonSevk).filter(Boolean).sort().pop(), ilk = O.S.map(s => s.tarih).filter(Boolean).sort()[0];
+  return `${crKpi([["Teklif", O.T.length, `${O.tAc.length} açık · ${O.tSip.length} siparişe döndü · ${O.tKay.length} kaybedildi`], ["Sipariş", O.Sg.length, `${O.acikS.length} açık · ${O.S.length - O.Sg.length} iptal`],
+      ["Sipariş edilen", nf(q, 0), `${O.K.length} kalem`], ["Üretilen", nf(ur, 0), q ? `%${Math.round(ur / q * 100)}` : ""], ["Sevk edilen", nf(sv, 0), q ? `%${Math.round(sv / q * 100)} · ${sevkN} sevkiyat` : ""],
+      ["Sevk bekleyen", nf(Math.max(0, q - sv), 0), "kalan adet", q - sv > 0 ? "bad" : "ok"], ["Geciken sipariş", O.gec.length, "termini geçmiş, sevki bitmemiş", O.gec.length ? "bad" : "ok"],
+      ["Zamanında teslim", O.zam == null ? "—" : `%${O.zam}`, `${O.biten.length} tamamlanan siparişte`, O.zam != null && O.zam < 80 ? "bad" : O.zam != null ? "ok" : ""], ["Ortalama teslim süresi", O.sure == null ? "—" : `${O.sure} gün`, "sipariş → son sevk"],
+      ["Son sevkiyat", son ? fmtS(son) : "—", ilk ? `ilk sipariş ${fmtS(ilk)}` : ""]])}
+    ${O.urun.length ? `<h3 class="sec-t" style="margin-top:14px">En çok sipariş edilen ürünler</h3><div class="ledger crled2" role="table"><div class="lhead" role="row"><div>Ürün</div><div>Sipariş</div><div>Sevk</div><div>Kalan</div></div>
+      ${O.urun.slice(0, 15).map(u => `<div class="row" role="row"><div><b>${esc(u.ad)}</b><div class="note num">${esc(u.kod)}</div></div><div class="num">${nf(u.q, 0)} ${esc(u.birim)}</div><div class="num">${nf(u.sv, 0)}</div><div class="num${u.q - u.sv > 0 ? " bad" : ""}">${nf(Math.max(0, u.q - u.sv), 0)}</div></div>`).join("")}</div>${O.urun.length > 15 ? `<p class="note">+${O.urun.length - 15} ürün daha</p>` : ""}` : ""}
+    ${O.gec.length ? `<h3 class="sec-t" style="margin-top:14px">Termini geçen siparişler</h3><div class="ledger crled" role="table"><div class="lhead" role="row"><div>Sipariş</div><div>Termin</div><div>Sipariş</div><div>Kalan</div><div>Durum</div></div>
+      ${O.gec.map(s => { const d = SP_DUR[spDurum(s)] || ["", ""], K = s.kalemler || []; return `<div class="row" role="row" data-crsp="${esc(s.id)}"><div><b class="num">${esc(s.no)}</b><div class="note">${esc((s.proje && s.proje.ad) || "")}</div></div><div class="num bad">${fmtS(s.termin)} · ${dnum(TODAY) - dnum(s.termin)} gün</div><div class="num">${nf(O.sum(K, k => k.miktar), 0)}</div><div class="num"><b>${nf(O.sum(K, spSevkKalan), 0)}</b></div><div><span class="kst" style="--tc:${d[1]}">${esc(d[0])}</span></div></div>`; }).join("")}</div>` : ""}`;
 }
 
 /* ================= SATINALMA ================= */
@@ -10025,7 +10087,7 @@ const mhId = (spId, at, k) => `${spId}__${at}__${k}`;
 const mhFiyatGor = () => can("mh.fiyat") || can("sp.fiyat");
 function startMH() {
   if (MH.unsub) return;
-  MH.unsub = onSnapshot(collection(fs, "muhasebe_fatura"), s => { MH.F = {}; s.docs.forEach(d => MH.F[d.id] = d.data()); MH.ready = true; if (ROUTE === "muhasebe") renderMH(); if (ROUTE === "home") renderHome(); }, () => { MH.ready = true; });
+  MH.unsub = onSnapshot(collection(fs, "muhasebe_fatura"), s => { MH.F = {}; s.docs.forEach(d => MH.F[d.id] = d.data()); MH.ready = true; if (ROUTE === "muhasebe") renderMH(); if (ROUTE === "home") renderHome(); if (crDrawerRefresh) crDrawerRefresh(); }, () => { MH.ready = true; });
   dataUnsubs.push(() => { if (MH.unsub) MH.unsub(); MH.unsub = null; MH.F = {}; MH.ready = false; });
 }
 // tüm sevk satırları: tutar sipariş fiyatından (kalem fiyatı × sevk miktarı); toplu fiyatlı siparişte kalem tutarı yoktur

@@ -1826,3 +1826,14 @@ body.rpacik{overflow:hidden}body.rpacik .p2{z-index:70}
 .enled2 .lhead,.enled2 .row{grid-template-columns:90px 110px minmax(0,1fr) minmax(0,1fr);gap:10px;padding:7px 12px;font-size:12.5px}
 .eneks{color:var(--k-gec,#b25e09)}
 @media (max-width:700px){.enled .lhead,.enled2 .lhead{display:none}.enled .row,.enled2 .row{grid-template-columns:1fr 1fr}}
+
+/* v112 cari sipariş detayı */
+.crk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.crk .kpi{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--card,#fff)}.crk .k{font-size:11.5px;color:var(--ink-2)}.crk .v{font-size:17px;font-weight:700;font-family:var(--mono);margin:2px 0}.crk .s{font-size:11px;color:var(--ink-3)}
+.crk .v.bad{color:var(--k-izinsiz)}.crk .v.ok{color:var(--k-fabrikada)}
+.crbar{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;height:120px;align-items:end;border-bottom:1px solid var(--line);padding:0 2px}
+.crbar>div{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}.crbar i{display:block;width:100%;max-width:28px;background:var(--brand);border-radius:4px 4px 0 0;min-height:2px}.crbar span{font-size:10.5px;color:var(--ink-3);margin-bottom:-18px}
+.crbar+h3{margin-top:26px!important}
+.crled .lhead,.crled .row{grid-template-columns:minmax(0,1.3fr) 110px 110px 110px 120px;gap:10px;padding:8px 12px;font-size:12.5px}.crled .row{cursor:pointer}.crled .bad,.crled2 .bad{color:var(--k-izinsiz)}
+.crled2 .lhead,.crled2 .row{grid-template-columns:minmax(0,1fr) 100px 80px 80px;gap:10px;padding:8px 12px;font-size:12.5px}
+@media (max-width:700px){.crled .lhead,.crled2 .lhead{display:none}.crled .row,.crled2 .row{grid-template-columns:1fr 1fr}}
