@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "115";
+const APP_V = "116";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -70,7 +70,7 @@ const PERM_ACTS = {
   proje: [["p.task", "İş ekleme, düzenleme ve silme"], ["p.progress.all", "Tüm işlerin tamamlanma oranını güncelleme"], ["p.progress.own", "Sorumlusu olduğu işin oranını güncelleme"], ["p.feedback", "Günlük geri bildirim yazma"]],
   disis: [["d.create", "Dış iş oluşturma"], ["d.inout", "Çıkış / giriş kaydetme"], ["d.edit.own", "Kendi açtığı işleri düzenleme"], ["d.edit.all", "Tüm işleri düzenleme"], ["d.cancel", "İş iptal etme"], ["d.delete", "İş silme"], ["d.cfg", "Araç ve personel listesini düzenleme"], ["d.report", "Günlük rapor (PDF) alma"]],
   stok: [["s.edit", "Stok kartı ekleme ve düzenleme"], ["s.move", "Stok giriş / çıkış hareketi"], ["s.count", "Sayım ve stok düzeltme"], ["s.price", "Alış fiyatlarını görme ve düzenleme"], ["s.delete", "Stok kartı silme"], ["s.cfg", "Grup ve depo listesini düzenleme"]],
-  planlama: [["pl.ie", "İş emri oluşturma ve düzenleme"], ["pl.op", "Operasyon başlatma / bitirme (üretim)"], ["pl.akis", "İş akış şemalarını düzenleme"], ["pl.ist", "İş istasyonlarını ve ayarları düzenleme"], ["pl.delete", "İş emri silme"], ["pl.miktar", "İş emri adedini düzeltme (yanlış girilen miktar)"]],
+  planlama: [["pl.ie", "İş emri oluşturma ve düzenleme"], ["pl.op", "Operasyon başlatma / bitirme (üretim)"], ["pl.akis", "İş akış şemalarını düzenleme"], ["pl.ist", "İş istasyonlarını ve ayarları düzenleme"], ["pl.delete", "İş emri silme"], ["pl.miktar", "İş emri adedini düzeltme (yanlış girilen miktar)"], ["pl.reopen", "Tamamlanmış iş emrini tekrar başlatma"]],
   personel: [["k.yoklama", "Günlük yoklama girme (geldi, geç, gelmedi)"], ["k.izin", "İzin kaydı girme, düzenleme ve silme"], ["k.list", "Personel listesini ve ayarları düzenleme"], ["k.ozel", "Kişisel bilgileri görme (TC, adres, telefon)"]],
   satinalma: [["sa.talep", "Satın alma talebi açma"], ["sa.siparis", "Fiyat talebi ve sipariş oluşturma, gönderme"], ["sa.kabul", "Mal kabul ve tedarikçiye iade (stok girişi)"], ["sa.fatura", "e-Fatura yükleme ve stok eşleştirme"], ["sa.cfg", "Firma bilgileri, onay limiti ve onaycılar"], ["sa.delete", "Talep, sipariş ve fatura silme"]],
   cv: [["cv.edit", "Aday kaydı ekleme, düzenleme ve CV dosyası"], ["cv.gorusme", "Görüşme notu, puan ve durum girme"], ["cv.delete", "Aday kaydı ve CV silme"]],
@@ -4610,6 +4610,7 @@ function plOpenIe(id) {
   plDrawerRefresh = () => { if (!$("#ieD")) { plDrawerRefresh = null; return; } paint(); };
   onDrawerClose = () => { plDrawerRefresh = null; };
   const opOk = can("pl.op"), ieOk = can("pl.ie");
+  let RE = null;   // tamamlanmış iş emrini tekrar başlatma paneli
   function paint() {
     const e = PL.ie.find(x => x.id === id); if (!e) { closeDrawer(); return; }
     const s = plStats(e), st = PL_EDUR[e.durum] || PL_EDUR.plan, q = Number(e.miktar) || 0, O = e.ops || [], risk = s.late || s.over;
@@ -4627,6 +4628,13 @@ function plOpenIe(id) {
       </div>
       <div class="seg sktabs" role="tablist"><button type="button" data-it="ops" aria-pressed="${T === "ops"}">Operasyonlar</button><button type="button" data-it="bilgi" aria-pressed="${T === "bilgi"}">Bilgiler</button><button type="button" data-it="mal" aria-pressed="${T === "mal"}">Malzeme ihtiyacı</button><button type="button" data-it="log" aria-pressed="${T === "log"}">Geçmiş</button></div>
       <div class="db">${T === "ops" ? `
+        ${e.durum === "bitti" && can("pl.reopen") ? (RE ? `<div class="reo on"><b>İş emrini tekrar başlat</b>
+          <div class="fgrid" style="margin-top:8px"><div class="field"><label for="roK">Hangi operasyondan itibaren?</label><select id="roK">${O.map((o, k) => o.atlandi ? "" : `<option value="${k}"${k === RE.k ? " selected" : ""}>${plNo(o, k)}. ${esc(o.ad)}</option>`).join("")}</select></div>
+            <div class="field"><label for="roN">Neden *</label><input id="roN" maxlength="200" value="${esc(RE.n || "")}" placeholder="Örn. Yanlışlıkla tamamlandı"></div>
+            <div class="field full"><label class="chk"><input type="checkbox" id="roS"${RE.sil ? " checked" : ""}> Seçilen ve sonraki operasyonların adet, fire ve süre kayıtlarını sil (yanlışlıkla bitirildiyse önerilir)</label></div></div>
+          <p class="note" style="margin:6px 0 0">Önceki operasyonlar bitmiş olarak kalır. İş emri "Üretimde"ye döner ve MES ekranlarında yeniden görünür. İşlem geçmişe kaydedilir.</p>
+          <div class="r" style="justify-content:flex-end;gap:8px;margin-top:8px"><button type="button" class="btn ghost" id="roV">Vazgeç</button><button type="button" class="btn" id="roO">Tekrar başlat</button></div></div>`
+          : `<div class="reo"><span>Bu iş emri tamamlandı. Yanlışlıkla tamamlandıysa tekrar başlatabilirsiniz.</span><button type="button" class="btn ghost sm" id="ieRO">↺ Tekrar başlat…</button></div>`) : ""}
         <div class="flowbox">${plFlow(O, { ops: true, q, click: true })}</div>
         ${opOk && plIeOpen(e) && e.durum !== "bekle" ? (() => { const kalan = O.filter(o => o.durum !== "bitti" && !o.atlandi), bas = kalan.filter(o => !(o.calisma || []).some(c => !c.bit));
           return kalan.length ? `<div class="optop"><span class="note">${kalan.length} aşama bitmedi${kalan.length - bas.length ? ` · ${kalan.length - bas.length} çalışıyor` : ""}</span><button type="button" class="qb go" id="opTB"${bas.length ? "" : " disabled"}>▶ Tüm aşamaları başlat</button><button type="button" class="qb opbit" id="opTF">■ Tüm aşamaları bitir</button></div>` : ""; })() : ""}
@@ -4653,6 +4661,20 @@ function plOpenIe(id) {
     document.querySelectorAll("[data-it]").forEach(b => b.onclick = () => { T = b.dataset.it; paint(); });
     document.querySelectorAll("[data-fn]").forEach(el => el.onclick = () => { const r = $("#op" + el.dataset.fn); if (r) { r.scrollIntoView({ block: "center", behavior: "smooth" }); r.classList.add("flash"); setTimeout(() => r.classList.remove("flash"), 1200); } });
     document.querySelectorAll("[data-op]").forEach(b => b.onclick = () => { b.disabled = true; plOpAction(e, Number(b.dataset.k), b.dataset.op); });
+    const ro = $("#ieRO"); if (ro) ro.onclick = () => { RE = { k: O.findIndex(o => !o.atlandi), sil: true, n: "" }; paint(); };
+    const rv = $("#roV"); if (rv) rv.onclick = () => { RE = null; paint(); };
+    const rk = $("#roK"); if (rk) { rk.onchange = () => { RE.k = Number(rk.value); }; $("#roS").onchange = ev => { RE.sil = ev.target.checked; }; $("#roN").oninput = ev => { RE.n = ev.target.value; }; }
+    const rok = $("#roO"); if (rok) rok.onclick = async () => {
+      const k0 = Number($("#roK").value), sil = $("#roS").checked, neden = $("#roN").value.trim();
+      if (!neden) { toast("Tekrar başlatma nedenini yazın"); $("#roN").focus(); return; }
+      const now = Date.now(), O2 = (e.ops || []).map((o, k) => k < k0 || o.atlandi ? o : sil ? { ...o, durum: "bekliyor", tamam: 0, fire: 0, bitis: null, operator: "", calisma: [], kayit: [] }
+        : { ...o, durum: (o.calisma || []).length ? "durdu" : "bekliyor", tamam: 0, bitis: null });
+      const any = O2.some(o => o.durum !== "bekliyor" && !o.atlandi), op = O2[k0] || {};
+      rok.disabled = true;
+      try { await updateDoc(doc(fs, "isemri", e.id), { ops: O2, durum: any ? "uretim" : "plan", bitis: null, updatedAt: now, updatedBy: ME.name,
+          log: [...(e.log || []), { at: now, by: ME.name, t: `Tekrar başlatıldı (${plNo(op, k0)}. ${op.ad || ""} operasyonundan${sil ? ", kayıtlar silindi" : ""}): ${neden}` }].slice(-80) });
+        RE = null; toast(`${e.no} tekrar başlatıldı`); }
+      catch (x) { rok.disabled = false; toast(writeErr(x)); } };
     document.querySelectorAll("#drawerHost [data-iem]").forEach(b => b.onclick = () => plIeMiktar(PL.ie.find(x => x.id === e.id) || e));
     const tb = $("#opTB"); if (tb) tb.onclick = async () => { tb.disabled = true; await plOpToplu(e, "bas"); };
     const tf = $("#opTF"); if (tf) tf.onclick = async () => { const n = (e.ops || []).filter(o => o.durum !== "bitti" && !o.atlandi).length;

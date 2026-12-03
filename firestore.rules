@@ -276,6 +276,7 @@ service cloud.firestore {
       // iş emri düzenleme ya da üretimde yalnızca operasyon ilerlemesi
       allow update: if request.resource.data.no == resource.data.no && (can('pl.ie')
         || (can('pl.op') && onlyKeys(['ops', 'durum', 'bitis', 'basladi', 'updatedAt', 'updatedBy', 'log']))
+        || (can('pl.reopen') && resource.data.durum == 'bitti' && onlyKeys(['ops', 'durum', 'bitis', 'updatedAt', 'updatedBy', 'log']))
         || (canP('pl.miktar') && onlyKeys(['miktar', 'spKalem', 'ops', 'durum', 'bitis', 'updatedAt', 'updatedBy', 'log']))
         || (canP('sp.edit') && onlyKeys(['miktar', 'spKalem', 'ops', 'durum', 'bitis', 'renk', 'renkAd', 'urunAd', 'varyasyon', 'not', 'updatedAt', 'updatedBy', 'log']))
         || (canP('s.edit') && onlyKeys(['urunAd', 'updatedAt', 'updatedBy'])));
