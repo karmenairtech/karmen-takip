@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "112";
+const APP_V = "113";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -5407,7 +5407,7 @@ function crOpen(id, tip) {
     yet = yet.map((y, k) => ({ ad: ($("#yA" + k) || {}).value || "", gorev: ($("#yG" + k) || {}).value || "", tel: ($("#yT" + k) || {}).value || "", eposta: ($("#yE" + k) || {}).value || "" })); };
   function paint() {
     const cur = it ? crFind(it.id) || it : null, isT = cur ? !!cur.tedarikci : tip !== "mus", isM = cur ? !!cur.musteri : tip === "mus";
-    const tabs = cur ? [["bil", "Bilgiler"], ...(isT && lvl("satinalma") !== "none" ? [["sa", "Satın alma"], ["puan", "Puan"]] : []), ...(isM ? [...(can("sp.fiyat") || can("mh.fiyat") ? [["tt", "Sipariş detay · Tutar"]] : []), ["ad", "Sipariş detay · Adet"], ["ie", "Siparişler / iş emirleri"]] : [])] : [];
+    const tabs = cur ? [["bil", "Bilgiler"], ...(isT && lvl("satinalma") !== "none" ? [["sa", "Satın alma"], ["puan", "Puan"]] : []), ...(isM ? [...(isAdmin() ? [["tt", "Sipariş detay · Tutar"]] : []), ["ad", "Sipariş detay · Adet"], ["ie", "Siparişler / iş emirleri"]] : [])] : [];
     if ((T === "tt" || T === "ad") && lvl("muhasebe") !== "none") startMH();
     $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div>
     <aside class="drawer${$("#drawerHost .drawer") ? " noanim" : ""}" role="dialog" aria-modal="true" aria-labelledby="krT" style="width:min(760px,100%)">
@@ -5569,7 +5569,7 @@ function crOzet(c) {
 }
 const crKpi = (A) => `<div class="crk">${A.map(([k, v, s, cl]) => `<div class="kpi"><div class="k">${esc(k)}</div><div class="v ${cl || ""}">${esc(v)}</div>${s ? `<div class="s">${esc(s)}</div>` : ""}</div>`).join("")}</div>`;
 function crTutarHtml(c) {
-  if (!(can("sp.fiyat") || can("mh.fiyat"))) return '<p class="note">Tutarları görmek için fiyat yetkisi gerekir.</p>';
+  if (!isAdmin()) return '<p class="note">Tutarları yalnızca yöneticiler görebilir.</p>';
   const O = crOzet(c), TL = n => money(n, "TRY");
   if (!O.S.length && !O.T.length) return '<div class="empty"><h3>Bu müşteriye ait teklif ya da sipariş yok</h3></div>';
   const tkT = O.sum(O.T, O.tkTL), tkA = O.sum(O.tAc, O.tkTL), spT = O.sum(O.Sg, O.sipTL), acT = O.sum(O.Sg, O.acikTL), svT = O.sum(O.Sg, O.sevkTL);
