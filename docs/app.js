@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "114";
+const APP_V = "115";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -813,13 +813,16 @@ function startMessages() {
   startToplanti();
 }
 /* --- Toplantı planlama (Mesajlar paneli): yönetici planlar, davetliler katılım bildirir --- */
-const TOP = { a: new Map(), b: new Map(), list: [], form: null };
+const TOP = { a: new Map(), b: new Map(), list: [], form: null, u: [], hata: false, t: null };
+// Okuma reddedilirse (örn. kural yeni yüklendi, yetki sonradan verildi) dinleyici durur: 20 sn sonra ve panel açılınca yeniden dener
 function startToplanti() {
-  TOP.a.clear(); TOP.b.clear(); TOP.list = [];
-  const set = M => s => { M.clear(); s.docs.forEach(d => M.set(d.id, { id: d.id, ...d.data() })); topChanged(); };
-  if (isAdmin()) dataUnsubs.push(onSnapshot(collection(fs, "toplanti"), set(TOP.a), () => {}));
-  else { dataUnsubs.push(onSnapshot(query(collection(fs, "toplanti"), where("herkes", "==", true)), set(TOP.a), () => {}));
-    dataUnsubs.push(onSnapshot(query(collection(fs, "toplanti"), where("kisiler", "array-contains", ME.email)), set(TOP.b), () => {})); }
+  TOP.u.forEach(f => { try { f(); } catch (e) {} }); TOP.u = []; clearTimeout(TOP.t); TOP.hata = false;
+  if (!ME) return;
+  const set = M => s => { TOP.hata = false; M.clear(); s.docs.forEach(d => M.set(d.id, { id: d.id, ...d.data() })); topChanged(); };
+  const err = () => { if (TOP.hata) return; TOP.hata = true; clearTimeout(TOP.t); TOP.t = setTimeout(() => { if (ME) startToplanti(); }, 20000); };
+  const dinle = (q, M) => { const f = onSnapshot(q, set(M), err); TOP.u.push(f); dataUnsubs.push(f); };
+  if (isAdmin()) dinle(collection(fs, "toplanti"), TOP.a);
+  else { dinle(query(collection(fs, "toplanti"), where("herkes", "==", true)), TOP.a); dinle(query(collection(fs, "toplanti"), where("kisiler", "array-contains", ME.email)), TOP.b); }
 }
 const topBas = t => `${t.tarih || ""} ${t.saat || "00:00"}`, topBit = t => { const d = new Date(`${t.tarih}T${t.saat || "00:00"}:00`); d.setMinutes(d.getMinutes() + (Number(t.sure) || 60)); return d.getTime(); };
 const topGelecek = t => topBit(t) >= Date.now();
@@ -872,6 +875,7 @@ async function topDuyur(t, bas) {
   if (t.herkes) await sendMsg("all", txt); else for (const e of (t.kisiler || []).filter(x => x !== ME.email)) await sendMsg(e, txt);
 }
 function renderToplanti() {
+  if (TOP.hata) startToplanti();
   const adm = isAdmin(), Y = TOP.list.filter(t => topGelecek(t)), G = TOP.list.filter(t => !topGelecek(t)).reverse().slice(0, 15);
   $("#thHead").innerHTML = `<button class="back" id="thBack" type="button" aria-label="Sohbetlere dön">‹</button><span class="cav top" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
     <span style="min-width:0"><span class="tn" style="display:block">Toplantılar</span><span class="ts" style="display:block">${adm ? "Toplantıyı yalnızca yöneticiler planlar" : "Davet edildiğiniz toplantılar"}</span></span>${adm && !TOP.form ? '<button type="button" class="btn sm" id="tpYeni" style="margin-left:auto">+ Toplantı planla</button>' : ""}`;
@@ -901,8 +905,8 @@ function renderToplanti() {
       const msg = $("#tpM").checked, k = $("#tpK"); k.disabled = true;
       try {
         if (TOP.form.id) { await updateDoc(doc(fs, "toplanti", TOP.form.id), { ...f, updatedAt: Date.now(), updatedBy: ME.name }); if (msg) await topDuyur(f, "Toplantı güncellendi"); toast("Toplantı güncellendi"); }
-        else { await addDoc(collection(fs, "toplanti"), { ...f, olusturan: ME.email, olusturanAd: ME.name, at: Date.now(), iptal: false, yanit: {} }); if (msg) await topDuyur(f, "Toplantı daveti"); toast(msg ? "Toplantı planlandı, davet gönderildi" : "Toplantı planlandı"); }
-        TOP.form = null; renderToplanti();
+        else { const ref = await addDoc(collection(fs, "toplanti"), { ...f, olusturan: ME.email, olusturanAd: ME.name, at: Date.now(), iptal: false, yanit: {} }); TOP.a.set(ref.id, { id: ref.id, ...f, olusturan: ME.email, olusturanAd: ME.name, iptal: false, yanit: {} }); if (TOP.hata) startToplanti(); if (msg) await topDuyur(f, "Toplantı daveti"); toast(msg ? "Toplantı planlandı, davet gönderildi" : "Toplantı planlandı"); }
+        TOP.form = null; topChanged(); renderToplanti();
       } catch (e) { k.disabled = false; toast(writeErr(e)); }
     };
   }
