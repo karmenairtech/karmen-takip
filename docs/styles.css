@@ -1856,3 +1856,7 @@ body.rpacik{overflow:hidden}body.rpacik .p2{z-index:70}
 /* v116 iş emrini tekrar başlat */
 .reo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-left:4px solid var(--k-fabrikada);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:13px;background:var(--card,#fff)}
 .reo.on{display:block;border-left-color:var(--brand)}
+
+/* v118 sevk hazırlık PDF */
+.svbt{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.svled .lhead,.svled .row{grid-template-columns:150px minmax(0,1.8fr) 140px 90px 110px 150px}

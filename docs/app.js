@@ -25,7 +25,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "117";
+const APP_V = "118";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -8132,7 +8132,9 @@ async function spPdf(s, mod, o = {}) {
   const pages = []; let cv, x, Y;
   const font = (w, z, f = F.b) => { x.font = `${w} ${z}px ${f}`; };
   const wrap = (t, mw) => { const out = []; String(t || "").split("\n").forEach(par => { let line = ""; par.split(/\s+/).filter(Boolean).forEach(w => { const tt = line ? line + " " + w : w; if (x.measureText(tt).width <= mw) { line = tt; return; } if (line) out.push(line); line = w; }); out.push(line); }); return out.length ? out : [""]; };
-  const title = mod === "teyit" ? "SİPARİŞ TEYİT FORMU" : "SEVK / PAKETLEME LİSTESİ";
+  const HZ = mod === "hazirlik";   // sevk hazırlık listesi: sevk bekleyen kalemler, her satırda işaret kutusu
+  const title = mod === "teyit" ? "SİPARİŞ TEYİT FORMU" : HZ ? "SEVK HAZIRLIK LİSTESİ" : "SEVK / PAKETLEME LİSTESİ";
+  const hzRows = HZ ? (s.kalemler || []).filter(k => spSevkKalan(k) > 0).map(k => { const sv = Number(k.sevk) || 0, kal = spSevkKalan(k); return { ...k, _sv: sv, _kal: kal, _hz: Math.min(kal, Math.max(0, Math.floor(spUretilen(k)) - sv)) }; }) : [];
   const newPage = () => { cv = document.createElement("canvas"); cv.width = W; cv.height = H; x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); x.textBaseline = "top"; pages.push(cv); Y = M;
     if (logo) { const lh = 58, lw = logo.naturalWidth * lh / logo.naturalHeight; x.fillStyle = "#000"; x.fillRect(M, Y, lw + 20, lh + 16); x.drawImage(logo, M + 10, Y + 8, lw, lh); }
     x.textAlign = "right"; font(700, 30, F.d); x.fillStyle = C.ink; x.fillText(title, W - M, Y); font(600, 24, F.m); x.fillStyle = C.brand; x.fillText(s.no + (s.rev ? " · Rev. " + s.rev : ""), W - M, Y + 42); font(400, 18); x.fillStyle = C.ink2; x.fillText("Tarih: " + fmtS(mod === "sevk" ? o.sevk.tarih : TODAY), W - M, Y + 74); x.textAlign = "left";
@@ -8144,22 +8146,26 @@ async function spPdf(s, mod, o = {}) {
   const h2 = block(M + bw + 20, "MÜŞTERİ / PROJE", [[c.unvan || s.cariAd || "", 700], [P.ad && "Proje: " + P.ad], [P.adres && "Teslim: " + P.adres], [[P.yetkili, P.tel].filter(Boolean).join(" · ")]].filter(l => l[0]));
   Y += Math.max(h1, h2) + 18;
   const info = mod === "teyit" ? [["Sipariş no", s.no], ["Sipariş tarihi", fmtS(s.tarih)], ["Termin", s.verilenTermin ? fmtS(s.verilenTermin) : "—"], ["Müşteri sipariş no", s.musteriSipNo || "—"], ["Teklif no", s.teklifNo || "—"], ["Sevkiyat", P.sevk || "—"], ["Ödeme", s.odeme || "—"], ["Revizyon", s.rev ? "Rev. " + s.rev : "İlk sürüm"]]
+    : HZ ? [["Sipariş no", s.no], ["Sipariş tarihi", fmtS(s.tarih)], ["Termin", s.verilenTermin ? fmtS(s.verilenTermin) : "—"], ["Müşteri sipariş no", s.musteriSipNo || "—"], ["Sevkiyat şekli", P.sevk || "—"], ["Revizyon", s.rev ? "Rev. " + s.rev : "İlk sürüm"], ["Sevk bekleyen", `${hzRows.length} kalem · ${nf(hzRows.reduce((a, k) => a + k._kal, 0))}`], ["Sevke hazır", nf(hzRows.reduce((a, k) => a + k._hz, 0))]]
     : [["Sipariş no", s.no], ["Sevk tarihi", fmtS(o.sevk.tarih)], ["İrsaliye no", o.sevk.irsaliye || "—"], ["Araç / nakliye", o.sevk.arac || "—"]];
   const iw = CW / 4; info.forEach(([k, val], i) => { const ix = M + (i % 4) * iw, iy = Y + Math.floor(i / 4) * 58; x.strokeStyle = C.line; x.strokeRect(ix, iy, iw, 58); font(600, 13); x.fillStyle = C.ink3; x.fillText(k.toLocaleUpperCase("tr"), ix + 12, iy + 9); font(600, 17); x.fillStyle = C.ink; x.fillText(String(val), ix + 12, iy + 29, iw - 24); });
   Y += Math.ceil(info.length / 4) * 58 + 22;
-  const rows = mod === "teyit" ? (s.kalemler || []) : (o.sevk.satir || []).map(y => ({ ...((s.kalemler || []).find(k => k.k === y.k) || {}), _q: y.miktar }));
-  const cols = [["#", 40, "c"], ["Stok kodu", 150], ["Ürün / varyasyon", 0], ["Mahal", 150], ["Renk", 210], ["Miktar", 100, "r"], ...(fiy ? [["Birim fiyat", 120, "r"], ["Tutar", 130, "r"]] : [])];
+  const rows = mod === "teyit" ? (s.kalemler || []) : HZ ? hzRows : (o.sevk.satir || []).map(y => ({ ...((s.kalemler || []).find(k => k.k === y.k) || {}), _q: y.miktar }));
+  const cols = HZ ? [["✓", 44, "c"], ["Stok kodu", 140], ["Ürün / varyasyon", 0], ["Mahal", 120], ["Renk", 176], ["Sipariş", 84, "r"], ["Sevk edilen", 92, "r"], ["Kalan", 82, "r"], ["Hazır", 76, "r"]]
+    : [["#", 40, "c"], ["Stok kodu", 150], ["Ürün / varyasyon", 0], ["Mahal", 150], ["Renk", 210], ["Miktar", 100, "r"], ...(fiy ? [["Birim fiyat", 120, "r"], ["Tutar", 130, "r"]] : [])];
   const fixed = cols.reduce((a, c0) => a + c0[1], 0); cols.forEach(c0 => { if (!c0[1]) c0[1] = CW - fixed; });
   const head = () => { x.fillStyle = C.ink; x.fillRect(M, Y, CW, 36); font(600, 14); x.fillStyle = "#fff"; let cx = M; cols.forEach(([t, w, a]) => { x.textAlign = a === "r" ? "right" : a === "c" ? "center" : "left"; x.fillText(t, a === "r" ? cx + w - 10 : a === "c" ? cx + w / 2 : cx + 10, Y + 11); cx += w; }); x.textAlign = "left"; Y += 36; };
   head();
   rows.forEach((k, i) => {
-    const pw = cols[2][1] - 20; font(600, 16); const L1 = wrap(adMetraj(k.ad || "", k), pw); font(400, 14); const L2 = [...wrap([spVarAd(k), k.termin && "Termin " + fmtS(k.termin)].filter(Boolean).join(" · "), pw), ...String(k.aciklama || "").split("\n").flatMap(t => wrap(t, pw))].filter(Boolean);
+    const pw = cols[2][1] - 20; font(600, 16); const L1 = wrap(adMetraj(k.ad || "", k), pw); font(400, 14); const L2 = [...wrap([spVarAd(k), k.termin && "Termin " + fmtS(k.termin)].filter(Boolean).join(" · "), pw), ...(HZ && k.ozel ? wrap("Özel istek: " + k.ozel, pw) : []), ...String(k.aciklama || "").split("\n").flatMap(t => wrap(t, pw))].filter(Boolean);
     font(500, 14); const LR = wrap(k.renk ? spRenkAd(k.renk) : "—", cols[4][1] - 52);
     const h = Math.max(46, 14 + L1.length * 22 + L2.length * 19 + 6, 14 + LR.length * 19 + 8); if (ensure(h + 4)) head();
     if (i % 2) { x.fillStyle = "#f7f9fc"; x.fillRect(M, Y, CW, h); } x.strokeStyle = C.line; x.beginPath(); x.moveTo(M, Y + h); x.lineTo(M + CW, Y + h); x.stroke();
     let cx = M; const f = (FP.k || {})[k.k] || {}, q = mod === "teyit" ? k.miktar : k._q;
     cols.forEach(([t, w, a], j) => {
       if (j === 2) { let yy = Y + 10; font(600, 16); x.fillStyle = C.ink; L1.forEach(z => { x.fillText(z, cx + 10, yy); yy += 22; }); font(400, 14); x.fillStyle = C.ink2; L2.forEach(z => { x.fillText(z, cx + 10, yy); yy += 19; }); }
+      else if (HZ && j === 0) { x.strokeStyle = C.ink; x.lineWidth = 2; x.strokeRect(cx + w / 2 - 12, Y + 10, 24, 24); x.lineWidth = 1; }
+      else if (HZ && j >= 5) { font(j === 7 ? 700 : 400, 15, F.m); x.fillStyle = C.ink; x.textAlign = "right"; x.fillText(j === 5 ? nf(k.miktar) + " " + (k.birim || "") : nf(j === 6 ? k._sv : j === 7 ? k._kal : k._hz), cx + w - 10, Y + 13, w - 14); x.textAlign = "left"; }
       else if (j === 4) { if (k.renk && spBoyali(k.renk)) { x.fillStyle = spHex(k.renk); x.fillRect(cx + 10, Y + 10, 30, 26); x.strokeStyle = C.ink3; x.strokeRect(cx + 10, Y + 10, 30, 26); } font(600, 14); x.fillStyle = C.ink; let yy = Y + 12; LR.forEach(z => { x.fillText(z, cx + 48, yy); yy += 19; }); }
       else { const val = [String(i + 1), k.kod || "—", "", k.mahal || "", "", nf(q) + " " + (k.birim || ""), fiy ? (f.fiyat != null ? money(f.fiyat, FP.pb) : "—") : "", fiy ? (f.fiyat != null ? money(saLine({ miktar: q, ...f }).net, FP.pb) : "—") : ""][j];
         font(j === 1 ? 500 : 400, j === 1 ? 14 : 15, j === 1 || a === "r" ? F.m : F.b); x.fillStyle = C.ink; x.textAlign = a === "r" ? "right" : a === "c" ? "center" : "left"; x.fillText(val, a === "r" ? cx + w - 10 : a === "c" ? cx + w / 2 : cx + 10, Y + 13, w - 16); x.textAlign = "left"; }
@@ -8175,8 +8181,12 @@ async function spPdf(s, mod, o = {}) {
     if (s.not) { font(400, 15); const L = wrap("Not: " + s.not, CW); ensure(L.length * 21 + 10); x.fillStyle = C.ink2; L.forEach(z => { x.fillText(z, M, Y); Y += 21; }); Y += 8; }
     { const n = firmaIban(FI).length; if (n) { ensure(60 + n * 26 + 20); Y += pdfIbanBlok(x, M, Y, CW, FI, { soft: C.soft, brand: C.brand, brand2: C.brand, ink: C.ink, ink2: C.ink2, ink3: C.ink3, font: F.b, mono: F.m }) + 20; } }
     ensure(170); font(600, 16); x.fillStyle = C.ink; const L = wrap("Yukarıdaki ürünlerin kod, ölçü, adet, renk ve varyasyonlarını kontrol ettik ve onaylıyoruz. Onaydan sonraki değişiklikler termini etkileyebilir.", CW); L.forEach(z => { x.fillText(z, M, Y); Y += 24; }); Y += 16;
+  } else if (HZ) {
+    if (!hzRows.length) { font(500, 16); x.fillStyle = C.ink2; x.fillText("Sevk bekleyen kalem yok.", M, Y); Y += 30; }
+    if (s.not) { font(400, 15); const L = wrap("Sipariş notu: " + s.not, CW); ensure(L.length * 21 + 10); x.fillStyle = C.ink2; L.forEach(z => { x.fillText(z, M, Y); Y += 21; }); Y += 8; }
+    ensure(150);
   } else { if (o.sevk.not) { font(400, 15); const L = wrap("Sevk notu: " + o.sevk.not, CW); ensure(L.length * 21 + 10); x.fillStyle = C.ink2; L.forEach(z => { x.fillText(z, M, Y); Y += 21; }); Y += 8; } ensure(150); }
-  const sw = CW / 2; (mod === "teyit" ? [["Hazırlayan", s.createdBy || ME.name], ["Müşteri onayı (kaşe / imza)", ""]] : [["Teslim eden", ME.name], ["Teslim alan (ad / imza)", o.sevk.teslimAlan || ""]]).forEach(([k, val], i) => { const sx = M + i * sw; font(600, 14); x.fillStyle = C.ink3; x.fillText(k.toLocaleUpperCase("tr"), sx, Y); font(500, 16); x.fillStyle = C.ink; x.fillText(val, sx, Y + 24); x.strokeStyle = C.ink3; x.beginPath(); x.moveTo(sx, Y + 96); x.lineTo(sx + sw - 40, Y + 96); x.stroke(); });
+  const sw = CW / 2; (mod === "teyit" ? [["Hazırlayan", s.createdBy || ME.name], ["Müşteri onayı (kaşe / imza)", ""]] : HZ ? [["Hazırlayan (ad / imza)", ""], ["Kontrol eden (ad / imza)", ""]] : [["Teslim eden", ME.name], ["Teslim alan (ad / imza)", o.sevk.teslimAlan || ""]]).forEach(([k, val], i) => { const sx = M + i * sw; font(600, 14); x.fillStyle = C.ink3; x.fillText(k.toLocaleUpperCase("tr"), sx, Y); font(500, 16); x.fillStyle = C.ink; x.fillText(val, sx, Y + 24); x.strokeStyle = C.ink3; x.beginPath(); x.moveTo(sx, Y + 96); x.lineTo(sx + sw - 40, Y + 96); x.stroke(); });
   const stamp = new Date().toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", dateStyle: "short", timeStyle: "short" });
   pages.forEach((pg, i) => { const g = pg.getContext("2d"); g.textBaseline = "top"; g.font = `400 13px ${F.b}`; g.fillStyle = C.ink3; g.fillText(`${FI.unvan || "Kar-Men Airtech"} · ${s.no} · ${stamp} · Renk örnekleri yaklaşıktır`, M, H - M + 10); g.textAlign = "right"; g.fillText(`Sayfa ${i + 1} / ${pages.length}`, W - M, H - M + 10); g.textAlign = "left"; });
   return jpegPagesToPdf(pages.map(pg => pg.toDataURL("image/jpeg", 0.9)), W, H);
@@ -8995,7 +9005,7 @@ function renderSV() {
         return `<div class="row" role="row" style="cursor:default;--stripe:${gec ? "var(--k-izinsiz)" : hz ? "var(--k-fabrikada)" : "transparent"}"><div><span class="num">${esc(s.no)}</span>${s.oncelik === "acil" ? ' <span class="kst" style="--tc:var(--k-izinsiz)">Acil</span>' : ""}<div><span class="kst" style="--tc:${SV_DUR[d][1]}">${SV_DUR[d][2]}</span></div></div>
           <div class="ska"><b>${s.cariAd ? esc(s.cariAd) : '<span class="late">Müşteri seçilmedi</span>'}</b><div class="desc">${esc((s.proje && s.proje.ad) || "")}${s.proje && s.proje.sevk ? " · " + esc(s.proje.sevk) : ""}</div></div>
           <div class="num">${K.length} kalem · ${nf(kal)}</div><div class="num"><b>${nf(hz)}</b></div><div class="date${gec ? " late" : ""}">${s.verilenTermin ? fmtS(s.verilenTermin) : "—"}</div>
-          <div>${svCan() ? `<button type="button" class="btn sm" data-svs="${esc(s.id)}">Sevk et</button>` : ""}</div></div>`; }).join("")}</div>`
+          <div class="svbt">${svCan() ? `<button type="button" class="btn sm" data-svs="${esc(s.id)}">Sevk et</button>` : ""}<button type="button" class="btn ghost sm" data-svpdf="${esc(s.id)}" title="Sevk hazırlık listesi (işaret kutulu)">PDF</button></div></div>`; }).join("")}</div>`
       : `<div class="empty"><h3>${B.length ? "Bu filtreye uyan sipariş yok" : "Sevk bekleyen sipariş yok"}</h3><p>${B.length ? "Filtreyi değiştirin ya da temizleyin." : "Onaylanan siparişlerin sevk edilmemiş kalemleri burada listelenir."}</p></div>`}`;
     const setB = (k, val) => { SV.B[k] = val; renderSV(); };
     v.querySelectorAll("[data-svd2]").forEach(b => b.onclick = () => setB("d", SV.B.d === b.dataset.svd2 ? "" : b.dataset.svd2));
@@ -9003,6 +9013,8 @@ function renderSV() {
     $("#svBQ").oninput = e => { SV.B.q = e.target.value; renderSV(); const j2 = $("#svBQ"); j2.focus(); j2.setSelectionRange(j2.value.length, j2.value.length); };
     const br = $("#svBR"); if (br) br.onclick = () => { SV.B = { d: "", t: "", c: "", q: "" }; renderSV(); };
     v.querySelectorAll("[data-svs]").forEach(b => b.onclick = () => spOpenSevk(b.dataset.svs));
+    v.querySelectorAll("[data-svpdf]").forEach(b => b.onclick = async ev => { ev.stopPropagation(); const s = SP.list.find(z => z.id === b.dataset.svpdf); if (!s) return; b.disabled = true;
+      try { toast("PDF hazırlanıyor…"); await pdfGoster(await spPdf(s, "hazirlik"), `${s.no}-sevk-hazirlik.pdf`); } catch (e) { toast("PDF hazırlanamadı: " + (e.message || e)); } b.disabled = false; });
   } else {
     const q = araFold(SV.F.q), R = A.filter(r => !q || q.split(" ").every(w => araFold([r.s.no, r.s.cariAd, r.x.irsaliye, r.x.arac, r.x.teslimAlan, r.s.proje && r.s.proje.ad].join(" ")).includes(w)));
     v.innerHTML = `<div class="pkbar"><div class="filters"><input class="f" id="svQ" type="search" placeholder="İrsaliye, sipariş, müşteri, araç ara…" value="${esc(SV.F.q)}" aria-label="Sevkiyatlarda ara"></div><div class="filters"><span class="sortinfo">${R.length} sevkiyat</span></div></div>
