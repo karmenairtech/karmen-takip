@@ -17,24 +17,36 @@ const lk = (op, r, d) => { if (typeof logKaydet === "function") logKaydet(op, r,
 /* ================= Yeniden açılma teşhisi =================
    Program beklenmedik biçimde yeniden açılırsa nedeni (program kendisi mi yeniledi, sayfa mı yenilendi, tarayıcı mı kapattı)
    ve hemen öncesindeki son işlem işlem kaydına "Sistem" türüyle yazılır (Kullanıcı takip ekranında görünür). */
-const TSH = (() => { const k = "karmen-teshis"; let o = {}; try { o = JSON.parse(sessionStorage.getItem(k) || "{}") || {}; } catch (e) {}
-  const onceki = o.acik ? o : null, sakla = () => { try { sessionStorage.setItem(k, JSON.stringify(T.o)); } catch (e) {} };
-  const T = { o: { acik: true, temiz: false, at: Date.now(), son: null, bek: 0, hata: [] }, onceki, sakla, bekleyen: [] };
+const TSH = (() => {
+  // Her açık sayfa kendi kaydını localStorage'a yazar (uygulama kapatılıp yeniden açılsa da kalır). Açılışta, kapanışı temiz olmayan
+  // ve şu an yaşamayan (başka açık sekmeden yanıt gelmeyen) eski kayıtlar "yeniden açılma" olarak raporlanır.
+  const P = "karmen-teshis-", id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6), k = P + id;
+  const sakla = () => { try { localStorage.setItem(k, JSON.stringify(T.o)); } catch (e) {} };
+  const T = { o: { id, acik: true, temiz: false, at: Date.now(), hb: Date.now(), v: "", son: null, bek: 0, hata: [] }, sakla, bekleyen: [] };
+  let bc = null; try { bc = new BroadcastChannel("karmen-teshis"); bc.onmessage = e => { const d = e.data || {}; if (d.q === id) bc.postMessage({ a: id }); }; } catch (e) {}
   const nav = (() => { try { return (performance.getEntriesByType("navigation")[0] || {}).type || ""; } catch (e) { return ""; } })();
-  if (onceki) { const sn = onceki.son, ago = sn ? Math.round((Date.now() - sn.at) / 1000) : null, gz = onceki.gizli;
-    const neden = onceki.yenile ? `Program kendini yeniledi (${onceki.yenile})`
-      : onceki.temiz ? (gz ? "Sayfa arka plandayken kapatılıp yeniden açıldı" : "Sayfa yenilendi (yenile tuşu ya da ekranı aşağı çekerek yenileme)")
-      : gz ? "Tarayıcı, arka plandaki sayfayı kapattı (bellek tasarrufu)" : "Sayfa beklenmedik biçimde kapandı (tarayıcı çökmesi ya da bellek yetersizliği)";
-    const ek = [sn ? `son işlem: ${sn.t}${ago != null ? ` (${ago} sn önce)` : ""}` : "", onceki.bek > 0 ? `${onceki.bek} kayıt yazılıyordu` : "", (onceki.hata || []).length ? "hata: " + onceki.hata.slice(-2).join(" | ") : "",
-      navigator.deviceMemory ? `cihaz belleği ~${navigator.deviceMemory} GB` : "", nav ? "açılış: " + nav : ""].filter(Boolean).join(" · ");
+  const rapor = on => { if (/^yeni sürüm/.test(on.yenile || "")) return; const sn = on.son, ago = sn ? Math.round((Date.now() - sn.at) / 1000) : null, gz = on.gizli;
+    const neden = on.yenile ? `Program kendini yeniledi (${on.yenile})`
+      : on.temiz ? (gz ? "Sayfa arka plandayken kapatılıp yeniden açıldı" : "Sayfa yenilendi ya da uygulama kapatılıp açıldı")
+      : gz ? "Android/tarayıcı arka plandaki uygulamayı kapattı" : "Uygulama ekrandayken beklenmedik biçimde kapandı (çökme ya da bellek yetersizliği)";
+    const ek = [sn ? `son işlem: ${sn.t}${ago != null ? ` (${ago} sn önce)` : ""}` : "", on.bek > 0 ? `${on.bek} kayıt yazılıyordu` : "", (on.hata || []).length ? "hata: " + on.hata.slice(-2).join(" | ") : "",
+      `açık kalma ${Math.round(((on.hb || on.at) - on.at) / 1000)} sn`, on.v ? "sürüm " + on.v : "", navigator.deviceMemory ? `bellek ~${navigator.deviceMemory} GB` : "", nav ? "açılış: " + nav : ""].filter(Boolean).join(" · ");
     const dokun = matchMedia("(pointer:coarse)").matches;
-    if (!onceki.temiz || onceki.yenile || dokun || (sn && ago < 30)) T.bekleyen.push({ at: Date.now(), op: "hata", col: "sistem", id: "", t: ("Yeniden açılma: " + neden + (ek ? " · " + ek : "")).slice(0, 220) }); }
-  sakla();
+    if (!on.temiz || on.yenile || dokun || (sn && ago < 30)) T.bekleyen.push({ at: Date.now(), op: "hata", col: "sistem", id: "", t: ("Yeniden açılma: " + neden + " · " + ek).slice(0, 300) }); };
+  setTimeout(() => { try { const eski = []; for (let i = 0; i < localStorage.length; i++) { const x = localStorage.key(i); if (x && x.startsWith(P) && x !== k) eski.push(x); }
+    eski.forEach(x => { let on = null; try { on = JSON.parse(localStorage.getItem(x)); } catch (e) {}
+      if (!on || on.temiz || Date.now() - (on.hb || 0) > 2 * 864e5) { localStorage.removeItem(x); if (on && on.temiz && Date.now() - (on.hb || 0) < 864e5) rapor(on); return; }
+      // temiz kapanmamış: başka açık sekme mi, yoksa ölmüş bir sayfa mı?
+      if (Date.now() - (on.hb || 0) > 15000 || !bc) { localStorage.removeItem(x); rapor(on); return; }
+      let yasiyor = false; const dinle = e => { if ((e.data || {}).a === on.id) yasiyor = true; }; bc.addEventListener("message", dinle); bc.postMessage({ q: on.id });
+      setTimeout(() => { bc.removeEventListener("message", dinle); if (!yasiyor) { localStorage.removeItem(x); rapor(on); if (typeof logBasla === "function" && ME) logBasla(); } }, 600); }); } catch (e) {} }, 1500);   // sürüm yenilemesinden sonra
+  sakla(); setInterval(() => { T.o.hb = Date.now(); sakla(); }, 5000);
   T.not = t => { T.o.son = { at: Date.now(), t: String(t || "").slice(0, 90) }; sakla(); };
   T.hata = t => { T.o.hata = [...(T.o.hata || []), String(t || "").slice(0, 120)].slice(-4); sakla(); };
-  T.yaz = (n) => { T.o.bek = Math.max(0, (T.o.bek || 0) + n); sakla(); };
-  addEventListener("pagehide", () => { T.o.temiz = true; sakla(); });
-  document.addEventListener("visibilitychange", () => { T.o.gizli = document.visibilityState === "hidden"; sakla(); });
+  T.yaz = n => { T.o.bek = Math.max(0, (T.o.bek || 0) + n); sakla(); };
+  addEventListener("pagehide", () => { T.o.temiz = true; T.o.hb = Date.now(); sakla(); });
+  addEventListener("pageshow", e => { if (e.persisted) { T.o.temiz = false; sakla(); } });
+  document.addEventListener("visibilitychange", () => { T.o.gizli = document.visibilityState === "hidden"; T.o.hb = Date.now(); sakla(); });
   addEventListener("error", e => T.hata((e && (e.message || (e.error && e.error.message))) || "hata"));
   addEventListener("unhandledrejection", e => { const r = e && e.reason; T.hata((r && (r.message || r.code)) || String(r)); });
   return T; })();
@@ -51,7 +63,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "119";
+const APP_V = "120"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10845,7 +10857,7 @@ function logKaydet(op, ref, data) {
   } catch (e) { }
 }
 function logBasla() {
-  if (TSH.bekleyen.length) setTimeout(() => { if (!ME || !TSH.bekleyen.length) return; const c = kulCihaz(); LOG.T.push(...TSH.bekleyen.splice(0).map(x => ({ ...x, b: c, m: kulMod() }))); logYaz(); }, 8000);
+  setTimeout(() => { if (!ME || !TSH.bekleyen.length) return; const c = kulCihaz(); LOG.T.push(...TSH.bekleyen.splice(0).map(x => ({ ...x, b: c, m: kulMod() }))); logYaz(); }, 4000);
   if (LOG.on) return; LOG.on = true;
   setInterval(logYaz, 300000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") logYaz(); });
