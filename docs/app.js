@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "122"; TSH.o.v = APP_V;
+const APP_V = "123"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10419,7 +10419,7 @@ function renderMH() {
       <label class="mhdt">Sevk <input class="f" type="date" id="mhT1" value="${esc(F.t1)}" aria-label="Sevk tarihi başlangıç"> – <input class="f" type="date" id="mhT2" value="${esc(F.t2)}" aria-label="Sevk tarihi bitiş"></label>
       <input class="f" id="mhQ" type="search" placeholder="Sipariş, ürün, irsaliye, fatura no…" value="${esc(F.q)}" aria-label="Ara"></div>
       <div class="filters"><span class="sortinfo">${R.length} kalem${fg && topNet ? " · " + moneyR(topNet) + " KDV hariç" : ""}</span>${F.t1 === TODAY && F.t2 === TODAY ? '<button type="button" class="btn ghost sm" id="mhTum">Tüm tarihler</button>' : '<button type="button" class="btn ghost sm" id="mhBg">Bugün</button>'}${F.d !== "bekleyen" || F.c || F.sp || F.q ? '<button type="button" class="btn ghost sm" id="mhR">Temizle</button>' : ""}</div></div>
-    ${MH.sec.size && fatYetki ? `<div class="mhbulk"><b>${MH.sec.size} kalem seçildi</b><span class="note">${fg ? moneyR(R.filter(r => MH.sec.has(r.id)).reduce((a, r) => a + mhTL(r), 0)) + " KDV hariç" : ""}</span><button type="button" class="btn ghost sm" id="mhSx">Seçimi kaldır</button><button type="button" class="btn sm" id="mhSf">FATURA KESİLMİŞTİR</button></div>` : ""}
+    ${MH.sec.size && fatYetki ? `<div class="mhbulk"><b>${MH.sec.size} kalem seçildi</b><span class="note">${fg ? moneyR(R.filter(r => MH.sec.has(r.id)).reduce((a, r) => a + mhTL(r), 0)) + " KDV hariç" : ""}</span><button type="button" class="btn ghost sm" id="mhSx">Seçimi kaldır</button>${isAdmin() ? '<button type="button" class="btn ghost sm" id="mhSb">Bilsoft\'ta fatura kes</button>' : ""}<button type="button" class="btn sm" id="mhSf">FATURA KESİLMİŞTİR</button></div>` : ""}
     ${G.length ? `<div class="mhgbar"><span class="note">${G.length} sipariş · ${R.length} kalem</span>${fatYetki && bekR.length ? `<label class="mhgall"><input type="checkbox" id="mhAll"${bekR.every(r => MH.sec.has(r.id)) ? " checked" : ""}> Fatura bekleyenlerin tümünü seç</label>` : ""}<button class="btn sm" id="mhGT" type="button">${hepAcik ? "Tümünü kapat" : "Tümünü aç"}</button></div>
       <div class="mhgl">${G.slice(0, 200).map(g => { const ac = acik(g), bk = g.L.filter(r => !r.fat), tb = g.T.filter(r => !r.fat), tk = g.T.filter(r => r.fat), ks = tk.length, s0 = g.s || g.L[0].s, sbN = mhSevkBekleyen(g.id).length, g0 = g.L[0] || g.T[0];
         return `<section class="mhg${ac ? " on" : ""}${!tb.length && !sbN ? " mhgok" : ""}" style="--stripe:${!tb.length && !sbN ? "var(--k-fabrikada)" : ks ? "var(--k-uretim,#2f6fed)" : "var(--k-gec)"}">
@@ -10444,7 +10444,7 @@ function renderMH() {
             <div class="num"><b>${nf(b.kalan)}</b> <small>${esc(b.k.birim || "Adet")}</small><div class="note">${nf(b.sevk)} / ${nf(b.k.miktar)} sevk edildi</div></div>
             <div><span class="kst" style="--tc:${b.renk}">${esc(b.dur)}</span>${b.not ? `<div class="note">${b.not}</div>` : ""}</div>
             <div>${can("mh.sevk") ? `<button type="button" class="btn sm mhsvb" data-mhsv="${esc(g.id)}|${esc(b.k.k)}">✓ Sevk edildi</button>` : ""}</div></div>`).join("")}</div>` : ""; })()}
-        ${fatYetki && bk.length ? `<div class="mhgf"><button class="btn sm primary" type="button" data-mhgf="${esc(g.id)}">Bu siparişin ${mhBirlestir(bk).length} kalemine fatura kes</button></div>` : ""}` : ""}
+        ${fatYetki && bk.length ? `<div class="mhgf">${isAdmin() ? `<button class="btn sm" type="button" data-mhbs="${esc(g.id)}">Bilsoft'ta fatura kes</button>` : ""}<button class="btn sm primary" type="button" data-mhgf="${esc(g.id)}">Bu siparişin ${mhBirlestir(bk).length} kalemine fatura kes</button></div>` : ""}` : ""}
         </section>`; }).join("")}</div>
       ${G.length > 200 ? `<p class="note">İlk 200 sipariş gösteriliyor; filtreyi daraltın.</p>` : ""}`
     : `<div class="empty"><h3>${F.d === "kesildi" ? "Faturası kesilmiş kalem yok" : F.d === "bekleyen" ? "Fatura bekleyen kalem yok" : F.d === "yarim" ? "Yarım kalan iş yok" : "Sevk edilmiş kalem yok"}</h3><p>${F.t1 || F.t2 ? `Seçili tarih aralığında (${F.t1 ? fmtS(F.t1) : "…"} – ${F.t2 ? fmtS(F.t2) : "…"}) kayıt yok.${B.length ? ` Diğer tarihlerde ${B.length} kalem fatura bekliyor; “Tüm tarihler” ile görebilirsiniz.` : ""}` : "Sevkiyat modülünde sevk edilen ürünler burada listelenir."}</p></div>`}`;
@@ -10463,6 +10463,8 @@ function renderMH() {
   v.querySelectorAll("[data-mhg]").forEach(el => { const tg = () => { const id = el.dataset.mhg, g = G.find(x => x.id === id); if (!g) return; acik(g) ? (MH.ac.delete(id), MH.kp.add(id)) : (MH.ac.add(id), MH.kp.delete(id)); renderMH(); }; el.onclick = e => { if (e.target.closest("input")) return; tg(); }; el.onkeydown = e => { if (e.target === el && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); tg(); } }; });
   v.querySelectorAll("[data-mhgs]").forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => { const g = G.find(x => x.id === c.dataset.mhgs); if (g) g.L.filter(r => !r.fat).forEach(r => c.checked ? MH.sec.add(r.id) : MH.sec.delete(r.id)); renderMH(); }; });
   v.querySelectorAll("[data-mhgf]").forEach(b => b.onclick = () => { const g = G.find(x => x.id === b.dataset.mhgf); if (g) mhFaturaKes(g.L.filter(r => !r.fat)); });
+  v.querySelectorAll("[data-mhbs]").forEach(b => b.onclick = () => { const g = G.find(x => x.id === b.dataset.mhbs); if (g) mhBilsoftFatura(g.L.filter(r => !r.fat)); });
+  { const sb = $("#mhSb"); if (sb) sb.onclick = () => mhBilsoftFatura(R.filter(r => MH.sec.has(r.id))); }
   const gt = $("#mhGT"); if (gt) gt.onclick = () => { if (hepAcik) { MH.ac.clear(); G.forEach(g => MH.kp.add(g.id)); } else { MH.kp.clear(); G.forEach(g => MH.ac.add(g.id)); } renderMH(); };
   const sx = $("#mhSx"); if (sx) sx.onclick = () => { MH.sec.clear(); renderMH(); };
   const sf = $("#mhSf"); if (sf) sf.onclick = () => mhFaturaKes(R.filter(r => MH.sec.has(r.id)));
@@ -10487,6 +10489,64 @@ async function mhFaturaKes(L, sonra) {
     for (let i = 0; i < L.length; i += 400) { const b = writeBatch(fs); L.slice(i, i + 400).forEach(r => b.set(doc(fs, "muhasebe_fatura", r.id), { spId: r.s.id, spNo: r.s.no, sevkAt: r.x.at || r.si, k: r.y.k, ...r0, by: ME.name, at: now })); await b.commit(); }
     L.forEach(r => MH.sec.delete(r.id)); toast(`${L.length} kalem için fatura kesildi olarak işaretlendi`); if (sonra) sonra();
   } catch (x) { toast(writeErr(x)); }
+}
+// Bilsoft'ta satış faturası kes: önce önizleme (Bilsoft'a yazmaz), sonra kayıt; başarılı olunca kalemler "fatura kesildi" işaretlenir
+async function mhBilsoftFatura(L) {
+  L = L.filter(r => !r.fat); if (!L.length || !can("mh.fatura") || !isAdmin()) return;
+  const cariler = [...new Set(L.map(r => r.s.cariId))];
+  if (cariler.length > 1) { toast("Bilsoft faturası tek müşteri için kesilir: seçili kalemler farklı müşterilere ait"); return; }
+  const c = crFind(cariler[0]) || {}, M = mhBirlestir(L), pbs = [...new Set(M.map(m => m.pb || "TRY"))].filter(p => p !== "TRY");
+  const fiyatsiz = M.filter(m => m.birim == null);
+  const sipler = [...new Map(L.map(r => [r.s.id, r.s])).values()], irs = [...new Set(L.map(r => r.x.irsaliye).filter(Boolean))];
+  const kur = {}; pbs.forEach(p => { kur[p] = saKur(p, (M.find(m => m.pb === p) || {}).r0?.kur) || ""; });
+  let kuruSonuc = null, calis = false;
+  const satirlar = () => M.map(m => { const k = m.r0.k, q = Math.max(0, (Number(m.miktar) || 0) - (Number(m.iade) || 0)), kr = m.pb && m.pb !== "TRY" ? Number(kur[m.pb]) || 0 : 1;
+    return { kod: k.kod || "", ad: mhUrunAd(k), miktar: q, birim: k.birim || "Adet", fiyat: Math.round((Number(m.birim) || 0) * kr * 10000) / 10000, isk: Number(m.isk) || 0, kdv: Number(m.r0.kdv) || 0, pb: m.pb || "TRY" }; });
+  const top = S => { let n = 0, k = 0; S.forEach(s => { const net = s.miktar * s.fiyat * (1 - s.isk / 100); n += net; k += net * s.kdv / 100; }); return { net: n, kdv: k, genel: n + k }; };
+  await spModal(`<div id="mbsW"></div>`, (h, done) => {
+    h.querySelector(".p2b").style.width = "min(1000px,100%)";
+    const W = h.querySelector("#mbsW");
+    const ciz = () => {
+      const S = satirlar(), T = top(S), eksikKur = pbs.some(p => !(Number(kur[p]) > 0)), engel = !c.bsId ? "Bu cari Bilsoft'la eşleşmemiş. Önce Yetkilendirme → Bilsoft bağlantısı → Cari eşitleme'den eşleştirin." : fiyatsiz.length ? `${fiyatsiz.length} kalemin birim fiyatı yok (toplu fiyatlı ya da fiyatsız sipariş). Bilsoft faturası kalem fiyatıyla kesilir.` : eksikKur ? "Döviz kuru girin." : "";
+      const ks = kuruSonuc && kuruSonuc.sonuc;
+      W.innerHTML = `<label>Bilsoft'ta satış faturası kes</label>
+        <p class="note" style="margin:0 0 10px"><b>${esc(c.unvan || L[0].s.cariAd || "")}</b>${c.bsId ? ` · Bilsoft cari ${esc(c.muhasebeKod || "#" + c.bsId)}` : ' · <b class="late">Bilsoft eşleşmesi yok</b>'} · ${sipler.map(s => esc(s.no)).join(", ")}</p>
+        <div class="fgrid" style="gap:10px"><div class="field"><label for="mbsT">Fatura tarihi</label><input id="mbsT" type="date" value="${esc(W._t || TODAY)}"></div>
+          <div class="field"><label for="mbsI">İrsaliye no</label><input id="mbsI" maxlength="120" value="${esc(W._i ?? irs.join(", "))}"></div>
+          ${pbs.map(p => `<div class="field"><label>${esc(p)} kuru (TL)</label><input type="number" step="0.0001" min="0" data-kur="${esc(p)}" value="${esc(kur[p])}"></div>`).join("")}
+          <div class="field full"><label for="mbsA">Açıklama</label><textarea id="mbsA" rows="2" maxlength="500">${esc(W._a ?? sipler.map(s => `${s.tarih ? fmtS(s.tarih) + " tarihli " : ""}${s.no} numaralı sipariştir.${s.musteriSipNo ? " Müşteri sipariş no: " + s.musteriSipNo + "." : ""}`).join(" "))}</textarea></div></div>
+        <table class="bsc-t" style="margin:10px 0"><thead><tr><th>Stok kodu</th><th>Ürün</th><th class="sag">Miktar</th><th class="sag">Birim fiyat (TL)</th><th class="sag">İsk.</th><th class="sag">KDV</th><th class="sag">Tutar (KDV hariç)</th></tr></thead>
+          <tbody>${S.map(s => `<tr><td class="num">${esc(s.kod)}</td><td>${esc(s.ad)}</td><td class="sag num">${nf(s.miktar)} ${esc(s.birim)}</td><td class="sag num">${money(s.fiyat, "TRY")}${s.pb !== "TRY" ? ` <small class="note">(${esc(s.pb)})</small>` : ""}</td><td class="sag">${s.isk ? "%" + nf(s.isk) : ""}</td><td class="sag">%${nf(s.kdv)}</td><td class="sag num">${money(s.miktar * s.fiyat * (1 - s.isk / 100), "TRY")}</td></tr>`).join("")}</tbody></table>
+        <div class="mbs-top"><span>Ara toplam <b>${money(T.net, "TRY")}</b></span><span>KDV <b>${money(T.kdv, "TRY")}</b></span><span>Genel toplam <b>${money(T.genel, "TRY")}</b></span></div>
+        ${engel ? `<div class="bsres bs-hata"><b>${esc(engel)}</b></div>` : ""}
+        ${kuruSonuc ? `<div class="bsres bs-${kuruSonuc.durum === "ok" ? "ok" : kuruSonuc.bitti ? "hata" : "bek"}"><b>${esc(kuruSonuc.mesaj || "Hazırlanıyor…")}</b>
+          ${ks ? `<div class="bsad">Bilsoft carisi: <b>${esc(ks.cari.unvan)}</b> (${esc(ks.cari.kod || "#" + ks.cari.id)})</div>
+            <div class="bsad">Şablon alınan son satış faturası: <b>${esc(ks.sablon.evrakNo || "#" + ks.sablon.id)}</b> · tür: ${esc(ks.sablon.faturaTuru)} · ${Object.entries(ks.alanlar || {}).map(([k, v]) => `${esc(k)}=${esc(v)}`).join(", ")}</div>
+            <div class="bsad">Bilsoft'ta hesaplanan: ara toplam ${money(ks.toplam.net, "TRY")} · KDV ${money(ks.toplam.kdv, "TRY")} · <b>genel ${money(ks.toplam.genel, "TRY")}</b> · ${ks.satirSayi} satır</div>
+            ${ks.faturaId ? `<div class="bsad"><span class="ok">✓</span> Bilsoft fatura #${esc(ks.faturaId)}${ks.evrakNo ? " · No " + esc(ks.evrakNo) : ""}</div>` : ""}` : ""}</div>` : ""}
+        <p class="note" style="margin:8px 0 0">Önce <b>Önizle</b>: Bilsoft'a hiçbir şey yazılmaz, sunucu faturayı hazırlayıp gösterir. Tutarlar doğruysa <b>Bilsoft'a kaydet</b>. Fatura Bilsoft'ta normal satış faturası olarak açılır; e-faturayı Bilsoft'tan her zamanki gibi gönderirsiniz.</p>
+        <div class="r"><button type="button" class="btn ghost" id="mbsX">Kapat</button><button type="button" class="btn ghost" id="mbsK"${engel || calis ? " disabled" : ""}>Önizle</button><button type="button" class="btn" id="mbsO"${engel || calis || !(ks && ks.kuru && kuruSonuc.durum === "ok") ? " disabled" : ""}>Bilsoft'a kaydet</button></div>`;
+      const sakla = () => { W._t = W.querySelector("#mbsT").value; W._i = W.querySelector("#mbsI").value; W._a = W.querySelector("#mbsA").value; };
+      W.querySelectorAll("[data-kur]").forEach(i => i.onchange = () => { sakla(); kur[i.dataset.kur] = i.value; kuruSonuc = null; ciz(); });
+      ["#mbsT", "#mbsI", "#mbsA"].forEach(s => W.querySelector(s).onchange = () => { sakla(); if (s === "#mbsT") { kuruSonuc = null; ciz(); } });
+      W.querySelector("#mbsX").onclick = () => done(false);
+      const gonder = async kuru => { sakla(); calis = true; kuruSonuc = { mesaj: kuru ? "Önizleme hazırlanıyor…" : "Bilsoft'a kaydediliyor…" }; ciz();
+        const S2 = satirlar(), T2 = top(S2), s0 = sipler[0];
+        const p = { bsCariId: c.bsId, tarih: W._t || TODAY, aciklama: W._a || "", irsaliyeNo: W._i || "", siparisNo: sipler.map(s => s.no).join(", "), siparisTarihi: sipler.length === 1 && s0.tarih ? s0.tarih : "", yazi: tkYazi(Math.round(T2.genel * 100) / 100, "TRY"),
+          kalemler: S2.map(({ pb, ...x }) => x) };
+        const d = await bsIs(kuru ? "fatura_kuru" : "fatura", null, p); calis = false; kuruSonuc = d;
+        if (!kuru && d.durum === "ok" && d.sonuc && d.sonuc.faturaId) {
+          try { const now = Date.now(), no = d.sonuc.evrakNo || "Bilsoft #" + d.sonuc.faturaId;
+            for (let i = 0; i < L.length; i += 400) { const b = writeBatch(fs); L.slice(i, i + 400).forEach(r => b.set(doc(fs, "muhasebe_fatura", r.id), { spId: r.s.id, spNo: r.s.no, sevkAt: r.x.at || r.si, k: r.y.k, faturaNo: no, tarih: p.tarih, not: "Bilsoft'a programdan kesildi", bilsoftId: d.sonuc.faturaId, by: ME.name, at: now })); await b.commit(); }
+            L.forEach(r => MH.sec.delete(r.id)); toast(`Fatura Bilsoft'a kaydedildi · ${no}`);
+          } catch (x) { toast("Fatura Bilsoft'ta açıldı ama ERP'de işaretlenemedi: " + writeErr(x)); }
+        }
+        ciz(); };
+      const kb = W.querySelector("#mbsK"); if (kb) kb.onclick = () => gonder(true);
+      const ob = W.querySelector("#mbsO"); if (ob) ob.onclick = () => { if (ob.dataset.a !== "1") { ob.dataset.a = "1"; ob.textContent = "Emin misiniz? Tekrar basın"; return; } gonder(false); };
+    };
+    ciz();
+  });
 }
 function mhDetay(id) {
   const paint = () => {
@@ -10630,7 +10690,8 @@ function renderBilsoft() {
       ${(S.adimlar || []).map(a => `<div class="bsad"><span class="${a.ok ? "ok" : "no"}">${a.ok ? "✓" : "✗"}</span> <b>${esc(a.ad)}</b> · ${esc(a.mesaj || "")}</div>`).join("")}
       ${(S.ornek || []).length ? `<div class="note" style="margin-top:6px">Okunan cariler: ${S.ornek.map(esc).join(" · ")}</div>` : ""}
       ${S.bitti ? `<div class="note">${new Date(S.bitti).toLocaleString("tr-TR")}</div>` : ""}</div>` : ""}
-    <button class="btn ghost" id="bsTest" type="button"${bekle ? " disabled" : ""}>Bağlantıyı test et</button></div>`;
+    <div class="bsbtns"><button class="btn ghost" id="bsTest" type="button"${bekle ? " disabled" : ""}>Bağlantıyı test et</button><button class="btn" id="bsCari" type="button">Cari eşitleme</button></div></div>`;
+  $("#bsCari").onclick = () => bsCariAc();
   $("#bsTest").onclick = async () => {
     try { const r = await addDoc(collection(fs, "bilsoft_is"), { tip: "test", uid: ME.uid, email: ME.email, at: Date.now() });
       BSF.son = { durum: "bek" }; renderBilsoft(); if (BSF.unsub) BSF.unsub();
@@ -10638,6 +10699,158 @@ function renderBilsoft() {
       BSF.unsub = onSnapshot(r, s => { const d = s.data(); if (!d) return; BSF.son = d; if (d.bitti) { clearTimeout(zam); BSF.unsub(); BSF.unsub = null; } if (ROUTE === "yetki") renderBilsoft(); });
     } catch (e) { toast(writeErr(e)); }
   };
+}
+/* --- Bilsoft cari eşitleme (yalnızca yönetici) ---
+   Bilsoft'taki tüm cari kartlar sunucu tarafından bilsoft_cari koleksiyonuna kopyalanır; eşleştirme ve fark karşılaştırması burada yapılır.
+   Eşleşme sırası: kayıtlı Bilsoft numarası → muhasebe (Bilsoft cari) kodu → vergi no / TCKN → aynı unvan. */
+const BSC = { L: null, meta: {}, yuk: false, yon: {}, esle: {}, yeni: new Set(), aktar: new Set(), tab: "fark", is: null, q: "", calisiyor: false };
+const BS_F = [["unvan", "Unvan", "faturaUnvan"], ["vd", "Vergi dairesi", "vergiDairesi"], ["vergiNo", "Vergi no / TCKN", "vergiNo"], ["adres", "Adres", "faturaAdres"], ["il", "İl", "faturaIl"], ["ilce", "İlçe", "faturaIlce"],
+  ["tel", "Telefon", "tel"], ["whatsapp", "Cep / WhatsApp", "cep"], ["eposta", "E-posta", "mail"], ["web", "Web", "webAdresi"]];
+const bsN = (k, v) => { v = String(v ?? "").trim();
+  if (k === "tel" || k === "whatsapp") { let d = v.replace(/\D/g, ""); if (d.length === 12 && d.startsWith("90")) d = d.slice(2); if (d.startsWith("0")) d = d.slice(1); return d; }
+  if (k === "vergiNo") return v.replace(/\D/g, "");
+  if (k === "eposta" || k === "web") return v.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+  return v.replace(/\s+/g, " ").toLocaleUpperCase("tr"); };
+const bsUnvanN = s => String(s || "").toLocaleUpperCase("tr").replace(/[.,\-()'"/&]/g, " ").replace(/\b(LTD|LİMİTED|ŞTİ|STİ|ŞİRKETİ|SAN|SANAYİ|TİC|TİCARET|VE|AŞ|A Ş|ANONİM|İNŞ|İNŞAAT)\b/g, " ").replace(/\s+/g, " ").trim();
+const bsBenz = (a, b) => { const A = new Set(bsUnvanN(a).split(" ").filter(w => w.length > 1)), B = new Set(bsUnvanN(b).split(" ").filter(w => w.length > 1)); if (!A.size || !B.size) return 0; let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return n / Math.max(A.size, B.size); };
+async function bsCariYukle() {
+  BSC.yuk = true;
+  try { const [s, m] = await Promise.all([getDocs(collection(fs, "bilsoft_cari")), getDoc(doc(fs, "config", "bilsoft"))]); BSC.L = s.docs.map(d => d.data()); BSC.meta = m.exists() ? m.data() : {}; }
+  catch (e) { BSC.L = BSC.L || []; toast("Bilsoft carileri okunamadı: " + (e.code || e.message)); }
+  BSC.yuk = false;
+}
+function bsEslestir() {
+  const B = BSC.L || [], byId = new Map(B.map(b => [String(b.id), b])), byKod = new Map(), byVkn = new Map(), byUn = new Map();
+  const tek = (M, k, b) => { if (!k) return; M.set(k, M.has(k) ? null : b); };
+  B.forEach(b => { tek(byKod, String(b.cariKod || "").trim().toLocaleUpperCase("tr"), b); const v = bsN("vergiNo", b.vergiNo); if (v.length >= 10) tek(byVkn, v, b); tek(byUn, bsUnvanN(b.faturaUnvan), b); });
+  const R = CR.list.map(c => {
+    let b = null, nasil = "";
+    if (c.id in BSC.esle) { b = byId.get(String(BSC.esle[c.id])) || null; nasil = b ? "elle seçildi" : ""; }
+    else if (c.bsId != null && byId.has(String(c.bsId))) { b = byId.get(String(c.bsId)); nasil = "kayıtlı"; }
+    else if (c.muhasebeKod && byKod.get(String(c.muhasebeKod).trim().toLocaleUpperCase("tr"))) { b = byKod.get(String(c.muhasebeKod).trim().toLocaleUpperCase("tr")); nasil = "cari kodu"; }
+    else if (bsN("vergiNo", c.vergiNo).length >= 10 && byVkn.get(bsN("vergiNo", c.vergiNo))) { b = byVkn.get(bsN("vergiNo", c.vergiNo)); nasil = "vergi no"; }
+    else if (byUn.get(bsUnvanN(c.unvan))) { b = byUn.get(bsUnvanN(c.unvan)); nasil = "unvan"; }
+    const fark = b ? BS_F.filter(([k, , bk]) => bsN(k, c[k]) !== bsN(k, b[bk])).map(f => f[0]) : [];
+    return { c, b, nasil, fark };
+  });
+  const say = new Map(); R.forEach(r => { if (r.b) say.set(String(r.b.id), (say.get(String(r.b.id)) || 0) + 1); });
+  R.forEach(r => { r.cift = r.b && say.get(String(r.b.id)) > 1; });
+  const es = new Set(R.filter(r => r.b).map(r => String(r.b.id)));
+  return { R, sadeceB: B.filter(b => !es.has(String(b.id))).sort((x, y) => String(x.faturaUnvan).localeCompare(String(y.faturaUnvan), "tr")) };
+}
+const bsYonVars = (c, b, k, bk) => !String(c[k] ?? "").trim() && String(b[bk] ?? "").trim() ? "al" : "gonder";
+const bsYon = (c, b, k, bk) => BSC.yon[c.id + "|" + k] || bsYonVars(c, b, k, bk);
+async function bsIs(tip, kalemler, fatura) {
+  const r = await addDoc(collection(fs, "bilsoft_is"), { tip, uid: ME.uid, email: ME.email, at: Date.now(), ...(kalemler ? { kalemler } : {}), ...(fatura ? { fatura } : {}) });
+  return new Promise(res => { let u = null; const zam = setTimeout(() => { if (u) u(); res({ durum: "hata", mesaj: "Sunucudan 5 dakika içinde yanıt gelmedi" }); }, 300000);
+    u = onSnapshot(r, s => { const d = s.data(); if (d && d.bitti) { clearTimeout(zam); u(); res(d); } }, () => {}); });
+}
+async function bsCariAc() {
+  if (!isAdmin()) return;
+  BSC.yon = {}; BSC.esle = {}; BSC.yeni = new Set(); BSC.aktar = new Set(); BSC.tab = "fark"; BSC.q = "";
+  $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer bsc" role="dialog" aria-modal="true" aria-labelledby="bscT" style="width:min(1180px,100%)">
+    <div class="dh"><h2 id="bscT">Bilsoft cari eşitleme</h2><button class="x" id="bscX" aria-label="Kapat">×</button></div><div class="db" id="bscB"><p class="note">Yükleniyor…</p></div></aside>`;
+  $("#scrim").onclick = closeDrawer; $("#bscX").onclick = closeDrawer;
+  if (!BSC.L) await bsCariYukle();
+  bsCariCiz();
+}
+function bsCariCiz() {
+  const h = $("#bscB"); if (!h) return;
+  const { R, sadeceB } = bsEslestir(), M = R.filter(r => r.b), F = M.filter(r => r.fark.length), A = M.filter(r => !r.fark.length), E = R.filter(r => !r.b);
+  const q = araFold(BSC.q || ""), uy = r => !q || araFold([r.c ? crAd(r.c) : "", r.c && r.c.unvan, r.c && r.c.kod, r.c && r.c.muhasebeKod, r.b && r.b.faturaUnvan, r.b && r.b.cariKod].join(" ")).includes(q);
+  const kayitsiz = M.filter(r => String(r.c.bsId ?? "") !== String(r.b.id) || (r.b.cariKod && r.c.muhasebeKod !== r.b.cariKod)).length;
+  const okundu = BSC.meta.cariOkundu ? new Date(BSC.meta.cariOkundu).toLocaleString("tr-TR") : "";
+  const tabs = [["fark", `Farklı olanlar (${F.length})`], ["erp", `Bilsoft'ta bulunamayan (${E.length})`], ["bs", `Sadece Bilsoft'ta (${sadeceB.length})`], ["ayni", `Aynı (${A.length})`]];
+  const v = (x, k) => esc(String(x ?? "").trim()) || '<span class="note">boş</span>';
+  let govde = "";
+  if (BSC.tab === "fark") {
+    const L = F.filter(uy);
+    govde = L.length ? `<div class="bsc-tools"><span class="note">Varsayılan: ERP'deki değer Bilsoft'a yazılır; ERP'de boş olup Bilsoft'ta dolu olan alan ERP'ye alınır.</span>
+        <button class="btn ghost sm" type="button" data-hy="gonder">Hepsi ERP → Bilsoft</button><button class="btn ghost sm" type="button" data-hy="al">Hepsi Bilsoft → ERP</button><button class="btn ghost sm" type="button" data-hy="">Varsayılana dön</button></div>
+      ${L.map(r => `<div class="bsc-k${r.cift ? " cift" : ""}"><div class="bsc-h"><b>${esc(r.c.unvan || crAd(r.c))}</b><span class="note">ERP ${esc(r.c.kod || "")} · Bilsoft ${esc(r.b.cariKod || "#" + r.b.id)} · eşleşme: ${esc(r.nasil)}${r.cift ? ' · <b class="late">bu Bilsoft kartı birden çok ERP carisiyle eşleşti</b>' : ""}</span></div>
+        <table class="bsc-t"><thead><tr><th>Alan</th><th>ERP</th><th>Bilsoft</th><th>Ne yapılsın</th></tr></thead><tbody>${r.fark.map(k => { const [, ad, bk] = BS_F.find(f => f[0] === k), y = bsYon(r.c, r.b, k, bk);
+          return `<tr><td>${esc(ad)}</td><td class="${y === "gonder" ? "kaz" : ""}">${v(r.c[k])}</td><td class="${y === "al" ? "kaz" : ""}">${v(r.b[bk])}</td><td><select data-yon="${esc(r.c.id + "|" + k)}">${[["gonder", "ERP → Bilsoft'a yaz"], ["al", "Bilsoft → ERP'ye al"], ["atla", "Dokunma"]].map(([a, l]) => opt(a, l, y)).join("")}</select></td></tr>`; }).join("")}</tbody></table></div>`).join("")}` : `<div class="empty"><h3>Fark yok</h3><p>Eşleşen bütün carilerde unvan, vergi, adres, telefon, e-posta ve web bilgileri aynı.</p></div>`;
+  } else if (BSC.tab === "erp") {
+    const L = E.filter(uy), adaylar = c => sadeceB.map(b => [b, bsBenz(c.unvan, b.faturaUnvan)]).filter(x => x[1] >= 0.34).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    govde = L.length ? `<p class="note">Bu ERP carileri Bilsoft'ta kodla, vergi numarasıyla ya da unvanla bulunamadı. Her biri için benzeyen Bilsoft kartını seçin ya da Bilsoft'ta yeni kart açılmasını işaretleyin.</p>
+      <datalist id="bscDl">${sadeceB.map(b => `<option value="${esc((b.cariKod || "#" + b.id) + " · " + b.faturaUnvan)}">`).join("")}</datalist>
+      ${L.map(r => { const A2 = adaylar(r.c); return `<div class="bsc-k"><div class="bsc-h"><b>${esc(r.c.unvan || crAd(r.c))}</b><span class="note">${esc([r.c.kod, r.c.muhasebeKod && "muhasebe kodu " + r.c.muhasebeKod, r.c.vergiNo && "VKN " + r.c.vergiNo, [r.c.il, r.c.ilce].filter(Boolean).join(" / ")].filter(Boolean).join(" · "))}</span></div>
+        <div class="bsc-sec">${A2.map(([b, s]) => `<button type="button" class="btn ghost sm" data-esle="${esc(r.c.id)}" data-bs="${esc(b.id)}">${esc((b.cariKod || "#" + b.id) + " · " + b.faturaUnvan)} <small>%${Math.round(s * 100)}</small></button>`).join("") || '<span class="note">Benzeyen kart bulunamadı.</span>'}
+          <input class="kin" list="bscDl" data-ara="${esc(r.c.id)}" placeholder="Başka Bilsoft kartı ara…">
+          <label class="chk sm"><input type="checkbox" data-yeni="${esc(r.c.id)}"${BSC.yeni.has(r.c.id) ? " checked" : ""}> Bilsoft'ta yeni kart aç</label></div></div>`; }).join("")}` : `<div class="empty"><h3>Hepsi eşleşti</h3><p>Her ERP carisinin Bilsoft'ta karşılığı var.</p></div>`;
+  } else if (BSC.tab === "bs") {
+    const L = sadeceB.filter(b => uy({ b }));
+    govde = L.length ? `<p class="note">Bu kartlar Bilsoft'ta var ama ERP'de yok. İsterseniz işaretleyip ERP'ye ekleyebilirsiniz. Bilsoft'tan bir şey silinmez.</p>
+      <div class="bsc-tools"><button class="btn ghost sm" type="button" id="bscHepB">${L.every(b => BSC.aktar.has(String(b.id))) ? "Seçimi kaldır" : "Tümünü seç"}</button></div>
+      <table class="bsc-t"><thead><tr><th></th><th>Bilsoft kodu</th><th>Unvan</th><th>Vergi no</th><th>İl / ilçe</th><th>Telefon</th></tr></thead><tbody>${L.map(b => `<tr><td><input type="checkbox" data-akt="${esc(b.id)}"${BSC.aktar.has(String(b.id)) ? " checked" : ""}></td><td>${esc(b.cariKod || "")}</td><td>${esc(b.faturaUnvan || "")}</td><td>${esc(b.vergiNo || "")}</td><td>${esc([b.faturaIl, b.faturaIlce].filter(Boolean).join(" / "))}</td><td>${esc(b.tel || b.cep || "")}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty"><h3>Yok</h3><p>Bilsoft'taki her kartın ERP'de karşılığı var.</p></div>`;
+  } else {
+    const L = A.filter(uy);
+    govde = `<table class="bsc-t"><thead><tr><th>ERP</th><th>Bilsoft kodu</th><th>Unvan</th><th>Eşleşme</th></tr></thead><tbody>${L.map(r => `<tr><td>${esc(r.c.kod || "")}</td><td>${esc(r.b.cariKod || "#" + r.b.id)}</td><td>${esc(r.c.unvan || crAd(r.c))}</td><td>${esc(r.nasil)}</td></tr>`).join("")}</tbody></table>`;
+  }
+  const S = BSC.is;
+  h.innerHTML = `<div class="bsc-top"><div><b>${BSC.L && BSC.L.length ? `Bilsoft'ta ${nf(BSC.L.length)} cari` : "Bilsoft carileri henüz okunmadı"}</b> · ERP'de ${nf(CR.list.length)} cari${okundu ? ` <span class="note">· son okuma ${esc(okundu)}</span>` : ""}</div>
+      <button class="btn ghost" type="button" id="bscOku"${BSC.calisiyor ? " disabled" : ""}>Bilsoft carilerini ${BSC.L && BSC.L.length ? "yeniden " : ""}oku</button></div>
+    ${S ? `<div class="bsres bs-${S.bitti ? S.durum : "bek"}"><b>${esc(S.baslik || "")}</b>${S.mesaj ? `<span>${esc(S.mesaj)}</span>` : ""}${(S.hatalar || []).map(x => `<div class="bsad"><span class="no">✗</span> ${esc(x)}</div>`).join("")}</div>` : ""}
+    ${BSC.L && BSC.L.length ? `<div class="bsc-sum"><span><b>${nf(M.length)}</b> eşleşti</span><span><b>${nf(F.length)}</b> caride fark var</span><span><b>${nf(E.length)}</b> ERP carisi Bilsoft'ta yok</span><span><b>${nf(sadeceB.length)}</b> Bilsoft kartı ERP'de yok</span>${kayitsiz ? `<span><b>${nf(kayitsiz)}</b> eşleşme henüz kaydedilmedi</span>` : ""}</div>
+    <div class="bsc-nav"><div class="seg" role="tablist">${tabs.map(([k, l]) => `<button type="button" data-bt="${k}" aria-pressed="${BSC.tab === k}">${esc(l)}</button>`).join("")}</div><input type="search" class="f" id="bscQ" placeholder="Ara: unvan, kod…" value="${esc(BSC.q)}"></div>
+    <div class="bsc-g">${govde}</div>
+    <div class="bsc-foot"><span class="note" id="bscOz"></span><button class="btn" type="button" id="bscUy"${BSC.calisiyor ? " disabled" : ""}>Uygula</button></div>` : `<p class="note">Önce Bilsoft'taki bütün cari kartları okuyun. Bu işlem yalnızca okuma yapar.</p>`}`;
+  // özet: Uygula'ya basınca ne olacak
+  const plan = bsPlan(R, sadeceB), oz = $("#bscOz");
+  if (oz) oz.textContent = [plan.yaz.length && `${plan.yaz.length} Bilsoft kartı güncellenecek`, plan.al.length && `${plan.al.length} ERP carisi güncellenecek`, plan.ekleB.length && `${plan.ekleB.length} kart Bilsoft'ta açılacak`, plan.ekleE.length && `${plan.ekleE.length} cari ERP'ye eklenecek`, plan.kaydet.length && `${plan.kaydet.length} eşleşme kaydedilecek`].filter(Boolean).join(" · ") || "Yapılacak değişiklik yok";
+  const ok = $("#bscOku"); if (ok) ok.onclick = async () => { BSC.calisiyor = true; BSC.is = { baslik: "Bilsoft carileri okunuyor…" }; bsCariCiz();
+    const d = await bsIs("cari_oku"); BSC.is = { ...d, baslik: d.durum === "ok" ? "Okuma tamamlandı" : "Okunamadı" }; await bsCariYukle(); BSC.calisiyor = false; bsCariCiz(); };
+  h.querySelectorAll("[data-bt]").forEach(b => b.onclick = () => { BSC.tab = b.dataset.bt; bsCariCiz(); });
+  { const qi = $("#bscQ"); if (qi) qi.oninput = () => { BSC.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { bsCariCiz(); const n = $("#bscQ"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 300); }; }
+  h.querySelectorAll("[data-yon]").forEach(s => s.onchange = () => { BSC.yon[s.dataset.yon] = s.value; bsCariCiz(); });
+  h.querySelectorAll("[data-hy]").forEach(b => b.onclick = () => { if (!b.dataset.hy) BSC.yon = {}; else F.forEach(r => r.fark.forEach(k => { BSC.yon[r.c.id + "|" + k] = b.dataset.hy; })); bsCariCiz(); });
+  h.querySelectorAll("[data-esle]").forEach(b => b.onclick = () => { BSC.esle[b.dataset.esle] = b.dataset.bs; BSC.yeni.delete(b.dataset.esle); bsCariCiz(); });
+  h.querySelectorAll("[data-ara]").forEach(i => i.onchange = () => { const b = sadeceB.find(x => (x.cariKod || "#" + x.id) + " · " + x.faturaUnvan === i.value); if (b) { BSC.esle[i.dataset.ara] = String(b.id); BSC.yeni.delete(i.dataset.ara); bsCariCiz(); } });
+  h.querySelectorAll("[data-yeni]").forEach(c => c.onchange = () => { c.checked ? BSC.yeni.add(c.dataset.yeni) : BSC.yeni.delete(c.dataset.yeni); bsCariCiz(); });
+  h.querySelectorAll("[data-akt]").forEach(c => c.onchange = () => { c.checked ? BSC.aktar.add(c.dataset.akt) : BSC.aktar.delete(c.dataset.akt); bsCariCiz(); });
+  { const hb = $("#bscHepB"); if (hb) hb.onclick = () => { const L = sadeceB, hep = L.every(b => BSC.aktar.has(String(b.id))); L.forEach(b => hep ? BSC.aktar.delete(String(b.id)) : BSC.aktar.add(String(b.id))); bsCariCiz(); }; }
+  const uy2 = $("#bscUy"); if (uy2) uy2.onclick = () => bsUygula(plan);
+}
+function bsPlan(R, sadeceB) {
+  const yaz = [], al = [], kaydet = [], ekleB = [], ekleE = [];
+  R.forEach(r => {
+    if (!r.b) { if (BSC.yeni.has(r.c.id)) ekleB.push(r.c); return; }
+    const A = {}, P = {};
+    r.fark.forEach(k => { const [, , bk] = BS_F.find(f => f[0] === k), y = bsYon(r.c, r.b, k, bk); if (y === "gonder") A[bk] = String(r.c[k] ?? "").trim(); else if (y === "al") P[k] = String(r.b[bk] ?? "").trim(); });
+    if (Object.keys(A).length) yaz.push({ ref: r.c.id, bsId: r.b.id, alan: A });
+    const es = String(r.c.bsId ?? "") !== String(r.b.id) || (r.b.cariKod && r.c.muhasebeKod !== r.b.cariKod);
+    if (Object.keys(P).length) al.push({ id: r.c.id, P: { ...P, bsId: r.b.id, ...(r.b.cariKod ? { muhasebeKod: String(r.b.cariKod) } : {}) } });
+    else if (es) kaydet.push({ id: r.c.id, P: { bsId: r.b.id, ...(r.b.cariKod ? { muhasebeKod: String(r.b.cariKod) } : {}) } });
+  });
+  sadeceB.forEach(b => { if (BSC.aktar.has(String(b.id))) ekleE.push(b); });
+  return { yaz, al, kaydet, ekleB, ekleE };
+}
+const bsOnay = t => spModal(`<label>Uygulansın mı?</label><p class="note" style="white-space:pre-line;margin:0">${esc(t)}</p><p class="note" style="margin:8px 0 0">Bilsoft'a yazılan değişiklikler geri alınamaz; gerekirse aynı ekrandan tekrar düzeltilir.</p>
+  <div class="r"><button type="button" class="btn ghost" id="boC">Vazgeç</button><button type="button" class="btn" id="boO">Uygula</button></div>`, (h, done) => { h.querySelector("#boC").onclick = () => done(false); h.querySelector("#boO").onclick = () => done(true); });
+async function bsUygula(p) {
+  const top = p.yaz.length + p.al.length + p.kaydet.length + p.ekleB.length + p.ekleE.length; if (!top) { toast("Yapılacak değişiklik yok"); return; }
+  if (!(await bsOnay(`${[p.yaz.length && `- ${p.yaz.length} Bilsoft kartı güncellenecek`, p.al.length && `- ${p.al.length} ERP carisi Bilsoft'taki değerlerle güncellenecek`, p.ekleB.length && `- ${p.ekleB.length} cari Bilsoft'ta yeni kart olarak açılacak`, p.ekleE.length && `- ${p.ekleE.length} Bilsoft kartı ERP'ye eklenecek`, p.kaydet.length && `- ${p.kaydet.length} eşleşme kaydedilecek`].filter(Boolean).join("\n")}`))) return;
+  BSC.calisiyor = true; const hat = [], now = Date.now(); let bitti = 0;
+  const durum = t => { BSC.is = { baslik: t, mesaj: `${bitti}/${top} işlem`, hatalar: hat }; bsCariCiz(); };
+  try {
+    // 1) ERP tarafı: eşleşme kaydı ve Bilsoft'tan alınan değerler
+    const E2 = [...p.al, ...p.kaydet]; durum("ERP carileri güncelleniyor…");
+    for (let i = 0; i < E2.length; i += 400) { const bt = writeBatch(fs); E2.slice(i, i + 400).forEach(x => bt.update(doc(fs, "cari", x.id), { ...x.P, updatedAt: now, updatedBy: ME.name })); await bt.commit(); bitti += Math.min(400, E2.length - i); durum("ERP carileri güncelleniyor…"); }
+    if (p.ekleE.length) { durum("Bilsoft kartları ERP'ye ekleniyor…"); let n = Math.max(0, ...CR.list.map(c => { const m = String(c.kod || "").match(/^C-(\d+)$/); return m ? Number(m[1]) : 0; }));
+      for (let i = 0; i < p.ekleE.length; i += 400) { const bt = writeBatch(fs); p.ekleE.slice(i, i + 400).forEach(b => bt.set(doc(collection(fs, "cari")), { kod: "C-" + String(++n).padStart(4, "0"), muhasebeKod: String(b.cariKod || ""), bsId: b.id, unvan: String(b.faturaUnvan || "Bilsoft cari").slice(0, 160), kisaAd: "", tedarikci: false, musteri: true, kategori: "",
+          vd: b.vergiDairesi || "", vergiNo: b.vergiNo || "", mersis: "", adres: b.faturaAdres || b.adres || "", il: b.faturaIl || "", ilce: b.faturaIlce || "", tel: b.tel || "", whatsapp: b.cep || "", eposta: b.mail || "", web: b.webAdresi || "", vade: null, pb: "TRY", iskGenel: 0, iskOzel: 0, iskonto: 0, iban: "",
+          yetkililer: b.yetkili ? [{ ad: String(b.yetkili), gorev: "", tel: "", eposta: "" }] : [], not: "Bilsoft'tan aktarıldı", aktif: true, createdAt: now, createdBy: ME.name, updatedAt: now, updatedBy: ME.name })); await bt.commit(); bitti += Math.min(400, p.ekleE.length - i); durum("Bilsoft kartları ERP'ye ekleniyor…"); } }
+    // 2) Bilsoft tarafı: 50'şerlik işler hâlinde sunucuya
+    const isle = async (tip, L, t) => { for (let i = 0; i < L.length; i += 50) { durum(t); const d = await bsIs(tip, L.slice(i, i + 50)); bitti += Math.min(50, L.length - i);
+      if (!d.sonuc) hat.push(d.mesaj || "Bilinmeyen hata"); else d.sonuc.filter(x => !x.ok).forEach(x => { const c = CR.list.find(z => z.id === x.ref); hat.push(`${c ? crAd(c) : x.ref}: ${x.mesaj || "hata"}`); }); } };
+    await isle("cari_yaz", p.yaz, "Bilsoft kartları güncelleniyor…");
+    await isle("cari_ekle", p.ekleB.map(c => ({ ref: c.id, cariKod: c.muhasebeKod || c.kod || "", alan: Object.fromEntries(BS_F.map(([k, , bk]) => [bk, String(c[k] ?? "").trim()])) })), "Bilsoft'ta yeni kartlar açılıyor…");
+  } catch (e) { hat.push(writeErr(e)); }
+  BSC.yon = {}; BSC.esle = {}; BSC.yeni = new Set(); BSC.aktar = new Set();
+  await bsCariYukle(); BSC.calisiyor = false;
+  BSC.is = { bitti: Date.now(), durum: hat.length ? "hata" : "ok", baslik: hat.length ? `Tamamlandı, ${hat.length} hata var` : "Tamamlandı", mesaj: `${bitti}/${top} işlem`, hatalar: hat.slice(0, 30) };
+  setTimeout(bsCariCiz, 800);   // ERP carileri anlık güncellemeyle gelsin
 }
 function renderYedek() {
   const h = $("#ytYedek"); if (!h || !isAdmin()) return; ydYukle();

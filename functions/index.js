@@ -169,12 +169,47 @@ exports.pushDeneme = onDocumentCreated({ ...tetikOpt, document: "push_test/{id}"
 });
 
 // --- Bilsoft V3: yönetici "Bağlantıyı test et" dediğinde bilsoft_is/{id} oluşur, sonuç aynı belgeye yazılır ---
-const { BILSOFT, baglantiTesti } = require("./bilsoft");
-exports.bilsoftIs = onDocumentCreated({ region: "europe-west3", document: "bilsoft_is/{id}", secrets: [BILSOFT], timeoutSeconds: 60 }, async ev => {
+// Tipler: test · cari_oku (tüm kartlar bilsoft_cari'ye kopyalanır) · cari_yaz (alan güncelle) · cari_ekle (yeni kart)
+const { BILSOFT, baglantiTesti, cariHepsi, cariGuncelle, cariEkle, faturaKes } = require("./bilsoft");
+const BS_ALAN = ["faturaUnvan", "vergiDairesi", "vergiNo", "faturaAdres", "faturaIl", "faturaIlce", "tel", "cep", "mail", "webAdresi"];
+async function bilsoftCari(d) {
+  if (d.tip === "cari_oku") {
+    const L = await cariHepsi(), now = Date.now(), ids = new Set(L.map(x => String(x.id)));
+    for (let i = 0; i < L.length; i += 400) { const b = db.batch(); L.slice(i, i + 400).forEach(x => b.set(db.doc("bilsoft_cari/" + x.id), { ...x, at: now })); await b.commit(); }
+    const eski = await db.collection("bilsoft_cari").select().get(), sil = eski.docs.filter(x => !ids.has(x.id));
+    for (let i = 0; i < sil.length; i += 400) { const b = db.batch(); sil.slice(i, i + 400).forEach(x => b.delete(x.ref)); await b.commit(); }
+    await db.doc("config/bilsoft").set({ cariOkundu: now, cariSayi: L.length }, { merge: true });
+    return { durum: "ok", mesaj: `${L.length} cari okundu`, sayi: L.length };
+  }
+  const K = Array.isArray(d.kalemler) ? d.kalemler.slice(0, 50) : [], S = [];
+  for (const k of K) {
+    try {
+      const alan = {}; BS_ALAN.forEach(f => { if (k.alan && k.alan[f] != null) alan[f] = String(k.alan[f]).slice(0, 400); });
+      if (alan.faturaAdres != null) alan.adres = alan.faturaAdres;
+      if (d.tip === "cari_yaz") {
+        const x = await cariGuncelle(k.bsId, alan); await db.doc("bilsoft_cari/" + x.id).set({ ...x, at: Date.now() }, { merge: true });
+        S.push({ ref: k.ref || "", bsId: k.bsId, ok: true });
+      } else {
+        if (k.cariKod) alan.cariKod = String(k.cariKod).slice(0, 30);
+        const x = await cariEkle(alan); if (x.id != null) await db.doc("bilsoft_cari/" + x.id).set({ ...x, at: Date.now() }, { merge: true });
+        if (k.ref && x.id != null) await db.doc("cari/" + k.ref).set({ bsId: x.id, muhasebeKod: x.cariKod || alan.cariKod || "", updatedAt: Date.now(), updatedBy: "Bilsoft eşitleme" }, { merge: true });
+        S.push({ ref: k.ref || "", bsId: x.id, ok: x.id != null, mesaj: x.id != null ? "" : "Eklendi ama Bilsoft kart numarası okunamadı; listeyi yeniden okuyun" });
+      }
+    } catch (e) { S.push({ ref: k.ref || "", bsId: k.bsId || null, ok: false, mesaj: String(e.message || e).slice(0, 300) }); }
+  }
+  const n = S.filter(x => x.ok).length;
+  return { durum: n === S.length ? "ok" : "hata", mesaj: `${n}/${S.length} kart işlendi`, sonuc: S };
+}
+exports.bilsoftIs = onDocumentCreated({ region: "europe-west3", document: "bilsoft_is/{id}", secrets: [BILSOFT], timeoutSeconds: 300 }, async ev => {
   const ref = ev.data && ev.data.ref, d = ev.data ? ev.data.data() : null; if (!ref || !d) return;
   const U = await uyeler(), ben = U.find(u => u.email === String(d.email || "").toLowerCase());
   if (!ben || !ben.admin) { await ref.update({ durum: "hata", mesaj: "Yalnızca yönetici", bitti: Date.now() }); return; }
   try {
+    if (d.tip === "fatura" || d.tip === "fatura_kuru") {
+      const s = await faturaKes(d.fatura || {}, d.tip === "fatura_kuru");
+      await ref.update({ durum: "ok", mesaj: s.kuru ? "Önizleme hazır (Bilsoft'a bir şey yazılmadı)" : `Fatura Bilsoft'a kaydedildi${s.evrakNo ? " · No " + s.evrakNo : ""} · #${s.faturaId}`, sonuc: s, bitti: Date.now() }); return;
+    }
+    if (["cari_oku", "cari_yaz", "cari_ekle"].includes(d.tip)) { await ref.update({ ...(await bilsoftCari(d)), bitti: Date.now() }); return; }
     if (d.tip !== "test") throw new Error("Bilinmeyen işlem");
     const s = await baglantiTesti();
     await ref.update({ durum: s.adimlar.every(a => a.ok) ? "ok" : "hata", ...s, bitti: Date.now() });

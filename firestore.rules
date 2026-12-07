@@ -443,13 +443,19 @@ service cloud.firestore {
       allow create, update: if isMember() && request.resource.data.uid == request.auth.uid && request.resource.data.email == myEmail();
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
-    // deneme bildirimi isteği (sunucu gönderip siler)
     // Bilsoft işlemleri: yönetici ister, sunucu fonksiyonu sonucu yazar
     match /bilsoft_is/{id} {
       allow read: if isAdmin();
       allow create: if isAdmin() && request.resource.data.uid == request.auth.uid && request.resource.data.email == myEmail()
-        && request.resource.data.keys().hasOnly(['tip', 'uid', 'email', 'at']) && request.resource.data.tip == 'test';
+        && request.resource.data.keys().hasOnly(['tip', 'uid', 'email', 'at', 'kalemler', 'fatura'])
+        && request.resource.data.tip in ['test', 'cari_oku', 'cari_yaz', 'cari_ekle', 'fatura', 'fatura_kuru']
+        && (!('kalemler' in request.resource.data) || (request.resource.data.kalemler is list && request.resource.data.kalemler.size() <= 50));
     }
+    // Bilsoft'tan okunan cari kartların kopyası (yalnızca sunucu yazar)
+    match /bilsoft_cari/{id} {
+      allow read: if isAdmin();
+    }
+    // deneme bildirimi isteği (sunucu gönderip siler)
     match /push_test/{id} {
       allow create: if isMember() && request.resource.data.uid == request.auth.uid && request.resource.data.email == myEmail();
     }
