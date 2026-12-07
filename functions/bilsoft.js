@@ -60,7 +60,7 @@ async function cariHepsi() {
     if (hataMi(r)) throw new Error("Cari listesi okunamadı: " + mesajOf(r));
     const L = listeBul(r.j); if (!L) throw new Error("Cari listesi yanıt biçimi tanınmadı: " + kisa(r.j || r.metin, 200));
     let yeni = 0; L.forEach(x => { if (x && x.id != null && !M.has(x.id)) { M.set(x.id, cariSade(x)); yeni++; } });
-    if (L.length < N || !yeni) break;
+    if (!L.length || !yeni) break;   // sayfa boyutunu Bilsoft sınırlayabilir: boş sayfa gelene kadar devam
   }
   return [...M.values()];
 }

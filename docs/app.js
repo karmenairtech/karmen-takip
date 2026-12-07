@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "123"; TSH.o.v = APP_V;
+const APP_V = "124"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10715,7 +10715,7 @@ const bsUnvanN = s => String(s || "").toLocaleUpperCase("tr").replace(/[.,\-()'"
 const bsBenz = (a, b) => { const A = new Set(bsUnvanN(a).split(" ").filter(w => w.length > 1)), B = new Set(bsUnvanN(b).split(" ").filter(w => w.length > 1)); if (!A.size || !B.size) return 0; let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return n / Math.max(A.size, B.size); };
 async function bsCariYukle() {
   BSC.yuk = true;
-  try { const [s, m] = await Promise.all([getDocs(collection(fs, "bilsoft_cari")), getDoc(doc(fs, "config", "bilsoft"))]); BSC.L = s.docs.map(d => d.data()); BSC.meta = m.exists() ? m.data() : {}; }
+  try { const s = await getDocs(collection(fs, "bilsoft_cari")); BSC.L = s.docs.map(d => d.data()); BSC.meta = { cariOkundu: Math.max(0, ...BSC.L.map(x => Number(x.at) || 0)) || null, cariSayi: BSC.L.length }; }
   catch (e) { BSC.L = BSC.L || []; toast("Bilsoft carileri okunamadı: " + (e.code || e.message)); }
   BSC.yuk = false;
 }
