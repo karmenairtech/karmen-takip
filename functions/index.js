@@ -167,3 +167,19 @@ exports.pushDeneme = onDocumentCreated({ ...tetikOpt, document: "push_test/{id}"
   await gonder([t.email], { title: "Kar-Men · deneme bildirimi", body: "Anlık bildirim bu cihazda çalışıyor.", mod: "", ref: "", tag: "test-" + ev.params.id, ttl: 300 });
   await ev.data.ref.delete().catch(() => {});
 });
+
+// --- Bilsoft V3: yönetici "Bağlantıyı test et" dediğinde bilsoft_is/{id} oluşur, sonuç aynı belgeye yazılır ---
+const { BILSOFT, baglantiTesti } = require("./bilsoft");
+exports.bilsoftIs = onDocumentCreated({ region: "europe-west3", document: "bilsoft_is/{id}", secrets: [BILSOFT], timeoutSeconds: 60 }, async ev => {
+  const ref = ev.data && ev.data.ref, d = ev.data ? ev.data.data() : null; if (!ref || !d) return;
+  const U = await uyeler(), ben = U.find(u => u.email === String(d.email || "").toLowerCase());
+  if (!ben || !ben.admin) { await ref.update({ durum: "hata", mesaj: "Yalnızca yönetici", bitti: Date.now() }); return; }
+  try {
+    if (d.tip !== "test") throw new Error("Bilinmeyen işlem");
+    const s = await baglantiTesti();
+    await ref.update({ durum: s.adimlar.every(a => a.ok) ? "ok" : "hata", ...s, bitti: Date.now() });
+  } catch (e) {
+    logger.warn("bilsoft", e.message);
+    await ref.update({ durum: "hata", mesaj: String(e.message || e).slice(0, 400), bitti: Date.now() });
+  }
+});

@@ -444,6 +444,12 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
     // deneme bildirimi isteği (sunucu gönderip siler)
+    // Bilsoft işlemleri: yönetici ister, sunucu fonksiyonu sonucu yazar
+    match /bilsoft_is/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.uid == request.auth.uid && request.resource.data.email == myEmail()
+        && request.resource.data.keys().hasOnly(['tip', 'uid', 'email', 'at']) && request.resource.data.tip == 'test';
+    }
     match /push_test/{id} {
       allow create: if isMember() && request.resource.data.uid == request.auth.uid && request.resource.data.email == myEmail();
     }

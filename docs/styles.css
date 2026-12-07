@@ -1863,3 +1863,6 @@ body.rpacik{overflow:hidden}body.rpacik .p2{z-index:70}
 
 /* MES cihazı: ekranı aşağı çekince sayfa yenilenmesin */
 html.mescihaz,html.mescihaz body{overscroll-behavior-y:contain}
+.bsbox{margin-top:18px}.bsres{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.bsres.bs-ok{border-color:var(--k-fabrikada,#1a7f37)}.bsres.bs-hata{border-color:var(--k-izinsiz,#b42318)}
+.bsad .ok{color:var(--k-fabrikada,#1a7f37);font-weight:700}.bsad .no{color:var(--k-izinsiz,#b42318);font-weight:700}

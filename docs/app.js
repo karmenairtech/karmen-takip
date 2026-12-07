@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "121"; TSH.o.v = APP_V;
+const APP_V = "122"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -2253,7 +2253,7 @@ function ytSetLevel(r, m, L) {
 function ytMark() { YT.dirty = true; const b = $("#ytSave"); if (b) b.disabled = false; const s = $("#ytState"); if (s) s.textContent = "Kaydedilmemiş değişiklik var"; }
 function renderYetki() {
   if (!isAdmin() || $("#modYetki").hidden) return;
-  renderYedek();
+  renderYedek(); renderBilsoft();
   const R = YT.rows;
   const adminN = R.filter(r => r.role === "admin").length;
   $("#ytSum").innerHTML = `<span><b>${R.length}</b> kişi</span><span><b>${adminN}</b> yönetici</span><span><b>${R.length - adminN}</b> kullanıcı</span>`;
@@ -10617,6 +10617,27 @@ function yedekOtoKontrol() {
   const C = ydCfg(); if (!C.oto || YD.calisiyor || C.sonGun === TODAY || !YD.yuklendi) return;
   const d = new Date(), simdi = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   if (simdi >= (C.saat || "17:30")) yedekAl(true);
+}
+/* --- Bilsoft bağlantısı (yalnızca yönetici) --- */
+const BSF = { son: null, unsub: null };
+function renderBilsoft() {
+  const h = $("#ytBilsoft"); if (!h || !isAdmin()) return;
+  const S = BSF.son, bekle = S && !S.bitti;
+  h.innerHTML = `<div class="ph-box bsbox"><h3>Bilsoft bağlantısı</h3>
+    <p class="note" style="margin:0 0 12px">ERP'den Bilsoft'a fatura göndermek için Bilsoft V3 API kullanılır. Giriş bilgileri Google Secret Manager'da durur, bu ekrana ve tarayıcıya hiç gelmez. Test yalnızca <b>okuma</b> yapar: Bilsoft'a giriş yapar ve cari listesinden 5 kayıt okur.</p>
+    ${S ? `<div class="bsres bs-${bekle ? "bek" : S.durum}"><b>${bekle ? "Test ediliyor…" : S.durum === "ok" ? "Bağlantı başarılı" : "Bağlantı kurulamadı"}</b>
+      ${S.mesaj ? `<span>${esc(S.mesaj)}</span>` : ""}
+      ${(S.adimlar || []).map(a => `<div class="bsad"><span class="${a.ok ? "ok" : "no"}">${a.ok ? "✓" : "✗"}</span> <b>${esc(a.ad)}</b> · ${esc(a.mesaj || "")}</div>`).join("")}
+      ${(S.ornek || []).length ? `<div class="note" style="margin-top:6px">Okunan cariler: ${S.ornek.map(esc).join(" · ")}</div>` : ""}
+      ${S.bitti ? `<div class="note">${new Date(S.bitti).toLocaleString("tr-TR")}</div>` : ""}</div>` : ""}
+    <button class="btn ghost" id="bsTest" type="button"${bekle ? " disabled" : ""}>Bağlantıyı test et</button></div>`;
+  $("#bsTest").onclick = async () => {
+    try { const r = await addDoc(collection(fs, "bilsoft_is"), { tip: "test", uid: ME.uid, email: ME.email, at: Date.now() });
+      BSF.son = { durum: "bek" }; renderBilsoft(); if (BSF.unsub) BSF.unsub();
+      const zam = setTimeout(() => { if (BSF.son && !BSF.son.bitti) { BSF.son = { durum: "hata", bitti: Date.now(), mesaj: "90 sn içinde yanıt gelmedi. Sunucu fonksiyonu (bilsoftIs) yüklenmemiş ya da BILSOFT gizli değeri girilmemiş olabilir." }; if (BSF.unsub) BSF.unsub(); renderBilsoft(); } }, 90000);
+      BSF.unsub = onSnapshot(r, s => { const d = s.data(); if (!d) return; BSF.son = d; if (d.bitti) { clearTimeout(zam); BSF.unsub(); BSF.unsub = null; } if (ROUTE === "yetki") renderBilsoft(); });
+    } catch (e) { toast(writeErr(e)); }
+  };
 }
 function renderYedek() {
   const h = $("#ytYedek"); if (!h || !isAdmin()) return; ydYukle();
