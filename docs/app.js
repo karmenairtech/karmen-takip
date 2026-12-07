@@ -14,8 +14,34 @@ import { firebaseConfig, BOOT_ADMINS, EXTRA_ICE, VAPID_KEY } from "./config.js";
 let KUL_KAYIT = 0;
 const kulSay = r => { const p = String((r && (r.path || r.c)) || ""); if (!/^(reads|kullanim)\b/.test(p)) KUL_KAYIT++; };   // okundu işaretleri sayılmaz
 const lk = (op, r, d) => { if (typeof logKaydet === "function") logKaydet(op, r, d); };
-const setDoc = (...a) => { kulSay(a[0]); const p = _setDoc(...a); p.then(() => lk(a[2] && a[2].merge ? "guncelle" : "ekle", a[0], a[1]), () => { }); return p; };
-const updateDoc = (...a) => { kulSay(a[0]); const p = _updateDoc(...a); p.then(() => lk("guncelle", a[0], a[1]), () => { }); return p; };
+/* ================= Yeniden açılma teşhisi =================
+   Program beklenmedik biçimde yeniden açılırsa nedeni (program kendisi mi yeniledi, sayfa mı yenilendi, tarayıcı mı kapattı)
+   ve hemen öncesindeki son işlem işlem kaydına "Sistem" türüyle yazılır (Kullanıcı takip ekranında görünür). */
+const TSH = (() => { const k = "karmen-teshis"; let o = {}; try { o = JSON.parse(sessionStorage.getItem(k) || "{}") || {}; } catch (e) {}
+  const onceki = o.acik ? o : null, sakla = () => { try { sessionStorage.setItem(k, JSON.stringify(T.o)); } catch (e) {} };
+  const T = { o: { acik: true, temiz: false, at: Date.now(), son: null, bek: 0, hata: [] }, onceki, sakla, bekleyen: [] };
+  const nav = (() => { try { return (performance.getEntriesByType("navigation")[0] || {}).type || ""; } catch (e) { return ""; } })();
+  if (onceki) { const sn = onceki.son, ago = sn ? Math.round((Date.now() - sn.at) / 1000) : null, gz = onceki.gizli;
+    const neden = onceki.yenile ? `Program kendini yeniledi (${onceki.yenile})`
+      : onceki.temiz ? (gz ? "Sayfa arka plandayken kapatılıp yeniden açıldı" : "Sayfa yenilendi (yenile tuşu ya da ekranı aşağı çekerek yenileme)")
+      : gz ? "Tarayıcı, arka plandaki sayfayı kapattı (bellek tasarrufu)" : "Sayfa beklenmedik biçimde kapandı (tarayıcı çökmesi ya da bellek yetersizliği)";
+    const ek = [sn ? `son işlem: ${sn.t}${ago != null ? ` (${ago} sn önce)` : ""}` : "", onceki.bek > 0 ? `${onceki.bek} kayıt yazılıyordu` : "", (onceki.hata || []).length ? "hata: " + onceki.hata.slice(-2).join(" | ") : "",
+      navigator.deviceMemory ? `cihaz belleği ~${navigator.deviceMemory} GB` : "", nav ? "açılış: " + nav : ""].filter(Boolean).join(" · ");
+    const dokun = matchMedia("(pointer:coarse)").matches;
+    if (!onceki.temiz || onceki.yenile || dokun || (sn && ago < 30)) T.bekleyen.push({ at: Date.now(), op: "hata", col: "sistem", id: "", t: ("Yeniden açılma: " + neden + (ek ? " · " + ek : "")).slice(0, 220) }); }
+  sakla();
+  T.not = t => { T.o.son = { at: Date.now(), t: String(t || "").slice(0, 90) }; sakla(); };
+  T.hata = t => { T.o.hata = [...(T.o.hata || []), String(t || "").slice(0, 120)].slice(-4); sakla(); };
+  T.yaz = (n) => { T.o.bek = Math.max(0, (T.o.bek || 0) + n); sakla(); };
+  addEventListener("pagehide", () => { T.o.temiz = true; sakla(); });
+  document.addEventListener("visibilitychange", () => { T.o.gizli = document.visibilityState === "hidden"; sakla(); });
+  addEventListener("error", e => T.hata((e && (e.message || (e.error && e.error.message))) || "hata"));
+  addEventListener("unhandledrejection", e => { const r = e && e.reason; T.hata((r && (r.message || r.code)) || String(r)); });
+  return T; })();
+const tshYol = r => String((r && (r.path || r.c)) || "").split("/")[0];
+const tshIzle = (r, p) => { try { TSH.yaz(1); const s0 = TSH.o.son, y = "kayıt: " + tshYol(r); TSH.not(s0 && Date.now() - s0.at < 5000 && !/kayıt:/.test(s0.t) ? s0.t + " → " + y : y); p.then(() => TSH.yaz(-1), x => { TSH.yaz(-1); TSH.hata("yazılamadı: " + ((x && (x.code || x.message)) || "")); }); } catch (e) {} return p; };
+const setDoc = (...a) => { kulSay(a[0]); const p = tshIzle(a[0], _setDoc(...a)); p.then(() => lk(a[2] && a[2].merge ? "guncelle" : "ekle", a[0], a[1]), () => { }); return p; };
+const updateDoc = (...a) => { kulSay(a[0]); const p = tshIzle(a[0], _updateDoc(...a)); p.then(() => lk("guncelle", a[0], a[1]), () => { }); return p; };
 const deleteDoc = (...a) => { kulSay(a[0]); const p = _deleteDoc(...a); p.then(() => lk("sil", a[0], null), () => { }); return p; };
 const addDoc = (...a) => { kulSay(a[0]); const p = _addDoc(...a); p.then(r => lk("ekle", r || a[0], a[1]), () => { }); return p; };
 const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = [], s0 = b.set.bind(b), u0 = b.update.bind(b), d0 = b.delete ? b.delete.bind(b) : null;
@@ -25,11 +51,11 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "118";
+const APP_V = "119";
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
-  if (m && m.content !== APP_V) { try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, "1"); location.reload(); } } catch (e) {} }
+  if (m && m.content !== APP_V) { try { if (!sessionStorage.getItem(k)) { sessionStorage.setItem(k, "1"); TSH.o.yenile = "yeni sürüm " + APP_V; TSH.sakla(); location.reload(); } } catch (e) {} }
 })();
 
 /* ================= Firebase ================= */
@@ -1193,7 +1219,7 @@ function route() {
   if ((r === "yetki" || r === "kullanici") && !isAdmin()) { r = "home"; try { history.replaceState(null, "", "#home"); } catch (e) {} }
   if (r !== "home" && r !== "yetki" && r !== "kullanici" && !MODULES.some(m => m.id === r)) r = "home";
   const mdev = typeof mesMyDev === "function" ? mesMyDev() : null, mkil = !!(mdev && mdev.kilit === "tam");
-  document.body.classList.toggle("mesdev", mkil);
+  document.body.classList.toggle("mesdev", mkil); document.documentElement.classList.toggle("mescihaz", !!mdev);
   // tam kilit: yalnızca MES · esnek: girişte bir kez MES açılır, diğer modüllere geçilebilir
   const mIlk = mdev && !MES.ilkAcilis; if (mdev) MES.ilkAcilis = true;
   // MES cihazı: geri tuşu ana ekrana döndürmez; ana ekrana yalnızca "Ana ekran" düğmesiyle bilerek gidilir
@@ -4445,7 +4471,8 @@ function mesSipYukle() {
   dinle(documentId(), yeni); dinle("no", yeniNo);
 }
 let plDrawerRefresh = null;
-function plChanged() { if ($("#app").hidden) return; renderHome(); if (ROUTE === "planlama") renderPlan(); if (plDrawerRefresh) plDrawerRefresh(); }
+function plChanged() { if ($("#app").hidden) return; if (MESMOD.on) { if (plChanged.t) return; plChanged.t = setTimeout(() => { plChanged.t = 0; plCiz(); }, 120); return; } plCiz(); }
+function plCiz() { if ($("#app").hidden) return; if (!MESMOD.on || ROUTE === "home") renderHome(); if (ROUTE === "planlama") renderPlan(); if (plDrawerRefresh) plDrawerRefresh(); }
 
 function planTile(m) {
   const A = PL.ie.filter(plIeOpen), S = A.map(plStats), risk = S.filter(s => s.late || s.over).length, ur = A.filter(e => e.durum === "uretim").length;
@@ -9539,7 +9566,7 @@ function mesBitir(F, act) {
     <div class="mesbl">${F.map((j, i) => { const q = Number(j.e.miktar) || 0; return `<div class="mesbr"><div><b>${esc(j.e.no)}</b><small>${esc(j.e.urunAd || "")} · ${j.stage ? esc(MES_ASM[j.stage][0]) : esc((j.e.ops[j.k] || {}).ad || "")}</small></div><label>Sağlam<input class="kin num" type="number" min="0" max="${q}" data-ba="${i}" value="${q}"></label><label>Fire<input class="kin num" type="number" min="0" data-bf="${i}" value="0"></label></div>`; }).join("")}</div>
     <div class="r"><button type="button" class="btn ghost" id="mbC">Vazgeç</button><button type="button" class="btn" id="mbO">Kaydet</button></div>`, (h, done) => {
     h.querySelector("#mbC").onclick = () => done(false);
-    h.querySelector("#mbO").onclick = async () => { h.querySelector("#mbO").disabled = true;
+    h.querySelector("#mbO").onclick = async () => { h.querySelector("#mbO").disabled = true; TSH.not(`MES bitir · kaydet (${F.length} iş)`);
       for (let i = 0; i < F.length; i++) { const j = F[i], q = Number(j.e.miktar) || 0, n = Math.max(0, Number(h.querySelector(`[data-ba="${i}"]`).value) || 0), fi = Math.max(0, Number(h.querySelector(`[data-bf="${i}"]`).value) || 0);
         if (n >= q) await act(j, "bit", n, fi); else { await act(j, "adet", n, fi); if (!j.stage) { await new Promise(r => setTimeout(r, 150)); const e2 = PL.ie.find(x => x.id === j.e.id); if (e2 && (e2.ops[j.k] || {}).durum === "devam") await plOpAction(e2, j.k, "dur"); } }
         await new Promise(r => setTimeout(r, 150)); }
@@ -9709,7 +9736,7 @@ const PL_TABS = [["genel", "Genel bakış"], ["havuz", "Planlanacak işler"], ["
 function startMesCfg() {
   if (MESC.unsub) return;
   MESC.unsub = onSnapshot(doc(fs, "config", "mes"), s => { const d = s.exists() ? s.data() : null; MESC.cfg = d ? { cihazlar: d.cihazlar || [], plTabs: d.plTabs || {}, mod: d.mod || "basit", kayitli: true } : { cihazlar: MES_DEV_DEF(), plTabs: {}, mod: "basit", kayitli: false }; MESC.ready = true;
-    if (MESMOD.karar && ME && !!mesMyDev() !== MESMOD.on) { setTimeout(() => location.reload(), 300); return; }
+    if (MESMOD.karar && ME && !!mesMyDev() !== MESMOD.on) { const yenile = () => { if (!ME || !!mesMyDev() === MESMOD.on) return; if (document.querySelector(".p2") || (TSH.o.bek || 0) > 0) { setTimeout(yenile, 2000); return; } TSH.o.yenile = `MES cihaz ayarı değişti (${MESMOD.on ? "tablet modundan çıkış" : "tablet moduna geçiş"})`; TSH.sakla(); location.reload(); }; setTimeout(yenile, 300); return; }
     const md = mesMyDev(); if (md && ((md.kilit === "tam" && ROUTE !== "planlama") || (!MES.ilkAcilis && ROUTE === "home"))) route(); else { if (ROUTE === "planlama") renderPlan(); if (ROUTE === "yetki") renderYtMes(); } }, () => { MESC.ready = true; });
   dataUnsubs.push(() => { try { MESC.unsub(); } catch (e) {} MESC.unsub = null; });
 }
@@ -10793,7 +10820,7 @@ const LOG_KOL = { siparis: "Sipariş", siparis_fiyat: "Sipariş fiyatı", teklif
   cari: "Cari", cari_eslesme: "Cari", sa_talep: "Satınalma talebi", sa_teklif: "Fiyat talebi", sa_siparis: "Satınalma siparişi", sa_fatura: "Satınalma faturası", muhasebe_fatura: "Muhasebe faturası",
   tasks: "Proje görevi", feedback: "Proje geri bildirim", disis: "Dış iş", personel: "Personel", personel_ozel: "Personel", izinler: "İzin", yoklama: "Yoklama", cv: "CV", cv_dosya: "CV",
   messages: "Mesaj", msg_files: "Mesaj", urun_tanitim: "Ürün tanıtım", urun_egitim: "Ürün eğitimi", urun_foto: "Ürün tanıtım", config: "Ayarlar", sayac: "", sp_dosya: "Sipariş dosyası",
-  disis_files: "Dış iş", stok_foto: "Stok" };
+  disis_files: "Dış iş", stok_foto: "Stok", sistem: "Sistem" };
 const LOG = { T: [], on: false };
 const logEtiket = (col, id) => { try {
   if (col === "siparis" || col === "siparis_fiyat") { const s = SP.list.find(z => z.id === id); return s ? `${s.no} · ${s.cariAd || ""}` : ""; }
@@ -10818,6 +10845,7 @@ function logKaydet(op, ref, data) {
   } catch (e) { }
 }
 function logBasla() {
+  if (TSH.bekleyen.length) setTimeout(() => { if (!ME || !TSH.bekleyen.length) return; const c = kulCihaz(); LOG.T.push(...TSH.bekleyen.splice(0).map(x => ({ ...x, b: c, m: kulMod() }))); logYaz(); }, 8000);
   if (LOG.on) return; LOG.on = true;
   setInterval(logYaz, 300000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") logYaz(); });

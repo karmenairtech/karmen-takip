@@ -1860,3 +1860,6 @@ body.rpacik{overflow:hidden}body.rpacik .p2{z-index:70}
 /* v118 sevk hazırlık PDF */
 .svbt{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .svled .lhead,.svled .row{grid-template-columns:150px minmax(0,1.8fr) 140px 90px 110px 150px}
+
+/* MES cihazı: ekranı aşağı çekince sayfa yenilenmesin */
+html.mescihaz,html.mescihaz body{overscroll-behavior-y:contain}
