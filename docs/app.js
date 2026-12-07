@@ -6,7 +6,7 @@ import {
   updateProfile, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache,
   collection, doc, onSnapshot, setDoc as _setDoc, updateDoc as _updateDoc, deleteDoc as _deleteDoc, addDoc as _addDoc, writeBatch as _writeBatch, query, where, getDoc, getDocs, increment, arrayUnion, orderBy, limit, getCountFromServer, runTransaction, documentId
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig, BOOT_ADMINS, EXTRA_ICE, VAPID_KEY } from "./config.js";
@@ -30,9 +30,9 @@ const TSH = (() => {
       : on.temiz ? (gz ? "Sayfa arka plandayken kapatılıp yeniden açıldı" : "Sayfa yenilendi ya da uygulama kapatılıp açıldı")
       : gz ? "Android/tarayıcı arka plandaki uygulamayı kapattı" : "Uygulama ekrandayken beklenmedik biçimde kapandı (çökme ya da bellek yetersizliği)";
     const ek = [sn ? `son işlem: ${sn.t}${ago != null ? ` (${ago} sn önce)` : ""}` : "", on.bek > 0 ? `${on.bek} kayıt yazılıyordu` : "", (on.hata || []).length ? "hata: " + on.hata.slice(-2).join(" | ") : "",
-      `açık kalma ${Math.round(((on.hb || on.at) - on.at) / 1000)} sn`, on.v ? "sürüm " + on.v : "", navigator.deviceMemory ? `bellek ~${navigator.deviceMemory} GB` : "", nav ? "açılış: " + nav : ""].filter(Boolean).join(" · ");
+      `açık kalma ${Math.round(((on.hb || on.at) - on.at) / 1000)} sn`, on.v ? "sürüm " + on.v : "", on.cache ? "önbellek " + on.cache : "", (on.iz || []).length ? "adımlar: " + on.iz.join(" > ") : "", navigator.deviceMemory ? `bellek ~${navigator.deviceMemory} GB` : "", nav ? "açılış: " + nav : ""].filter(Boolean).join(" · ");
     const dokun = matchMedia("(pointer:coarse)").matches;
-    if (!on.temiz || on.yenile || dokun || (sn && ago < 30)) T.bekleyen.push({ at: Date.now(), op: "hata", col: "sistem", id: "", t: ("Yeniden açılma: " + neden + " · " + ek).slice(0, 300) }); };
+    if (!on.temiz || on.yenile || dokun || (sn && ago < 30)) T.bekleyen.push({ at: Date.now(), op: "hata", col: "sistem", id: "", t: ("Yeniden açılma: " + neden + " · " + ek).slice(0, 600) }); };
   setTimeout(() => { try { const eski = []; for (let i = 0; i < localStorage.length; i++) { const x = localStorage.key(i); if (x && x.startsWith(P) && x !== k) eski.push(x); }
     eski.forEach(x => { let on = null; try { on = JSON.parse(localStorage.getItem(x)); } catch (e) {}
       if (!on || on.temiz || Date.now() - (on.hb || 0) > 2 * 864e5) { localStorage.removeItem(x); if (on && on.temiz && Date.now() - (on.hb || 0) < 864e5) rapor(on); return; }
@@ -42,6 +42,7 @@ const TSH = (() => {
       setTimeout(() => { bc.removeEventListener("message", dinle); if (!yasiyor) { localStorage.removeItem(x); rapor(on); if (typeof logBasla === "function" && ME) logBasla(); } }, 600); }); } catch (e) {} }, 1500);   // sürüm yenilemesinden sonra
   sakla(); setInterval(() => { T.o.hb = Date.now(); sakla(); }, 5000);
   T.not = t => { T.o.son = { at: Date.now(), t: String(t || "").slice(0, 90) }; sakla(); };
+  T.adim = t => { const s0 = T.o.son; if (!s0 || Date.now() - s0.at > 60000) return; T.o.iz = [...(T.o.iz || []), `${t} +${((Date.now() - s0.at) / 1000).toFixed(1)}s`].slice(-10); sakla(); };
   T.hata = t => { T.o.hata = [...(T.o.hata || []), String(t || "").slice(0, 120)].slice(-4); sakla(); };
   T.yaz = n => { T.o.bek = Math.max(0, (T.o.bek || 0) + n); sakla(); };
   addEventListener("pagehide", () => { T.o.temiz = true; T.o.hb = Date.now(); sakla(); });
@@ -51,7 +52,7 @@ const TSH = (() => {
   addEventListener("unhandledrejection", e => { const r = e && e.reason; T.hata((r && (r.message || r.code)) || String(r)); });
   return T; })();
 const tshYol = r => String((r && (r.path || r.c)) || "").split("/")[0];
-const tshIzle = (r, p) => { try { TSH.yaz(1); const s0 = TSH.o.son, y = "kayıt: " + tshYol(r); TSH.not(s0 && Date.now() - s0.at < 5000 && !/kayıt:/.test(s0.t) ? s0.t + " → " + y : y); p.then(() => TSH.yaz(-1), x => { TSH.yaz(-1); TSH.hata("yazılamadı: " + ((x && (x.code || x.message)) || "")); }); } catch (e) {} return p; };
+const tshIzle = (r, p) => { try { TSH.adim("yazma " + tshYol(r)); p.then(() => TSH.adim("onay " + tshYol(r)), () => {}); TSH.yaz(1); const s0 = TSH.o.son, y = "kayıt: " + tshYol(r); TSH.not(s0 && Date.now() - s0.at < 5000 && !/kayıt:/.test(s0.t) ? s0.t + " → " + y : y); p.then(() => TSH.yaz(-1), x => { TSH.yaz(-1); TSH.hata("yazılamadı: " + ((x && (x.code || x.message)) || "")); }); } catch (e) {} return p; };
 const setDoc = (...a) => { kulSay(a[0]); const p = tshIzle(a[0], _setDoc(...a)); p.then(() => lk(a[2] && a[2].merge ? "guncelle" : "ekle", a[0], a[1]), () => { }); return p; };
 const updateDoc = (...a) => { kulSay(a[0]); const p = tshIzle(a[0], _updateDoc(...a)); p.then(() => lk("guncelle", a[0], a[1]), () => { }); return p; };
 const deleteDoc = (...a) => { kulSay(a[0]); const p = _deleteDoc(...a); p.then(() => lk("sil", a[0], null), () => { }); return p; };
@@ -63,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "120"; TSH.o.v = APP_V;
+const APP_V = "121"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -75,7 +76,10 @@ const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
 auth.languageCode = "tr";
 let fs;
-try { fs = initializeFirestore(fb, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+// MES cihazlarında (tablet / atölye bilgisayarı) cihaz içi kalıcı veritabanı kullanılmaz: bellek önbelleği daha hafif ve kaydetme sırasında çökme riski daha düşük
+const MES_ONBELLEK = (() => { try { return !!localStorage.getItem("karmen.mesmod"); } catch (e) { return false; } })();
+TSH.o.cache = MES_ONBELLEK ? "bellek" : "kalıcı"; TSH.sakla();
+try { fs = initializeFirestore(fb, { localCache: MES_ONBELLEK ? memoryLocalCache() : persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
 catch (e) { fs = initializeFirestore(fb, {}); }
 
 /* ================= Yardımcılar ================= */
@@ -4463,8 +4467,8 @@ function startPlan(o = {}) {
   if (o.mes) {   // tablet: açık iş emirleri + son 40 günde bitenler (tamamlanan işler ekranı için)
     const A = new Map(), B = new Map(); let x1 = false, x2 = false;
     const birles = () => { PL.ie = [...new Map([...B, ...A]).values()]; c = x1 && x2; done(); mesSipYukle(); };
-    dataUnsubs.push(onSnapshot(query(collection(fs, "isemri"), where("durum", "in", ["plan", "uretim", "bekle"])), s => { A.clear(); s.docs.forEach(d => A.set(d.id, { id: d.id, ...d.data() })); x1 = true; birles(); }, e => { x1 = true; birles(); toast("İş emirleri okunamadı: " + (e.code || e.message)); }));
-    dataUnsubs.push(onSnapshot(query(collection(fs, "isemri"), where("bitis", ">=", Date.now() - 40 * 864e5)), s => { B.clear(); s.docs.forEach(d => { const v = d.data(); if (v.durum === "bitti") B.set(d.id, { id: d.id, ...v }); }); x2 = true; birles(); }, () => { x2 = true; birles(); }));
+    dataUnsubs.push(onSnapshot(query(collection(fs, "isemri"), where("durum", "in", ["plan", "uretim", "bekle"])), s => { TSH.adim("açık iş emirleri geldi" + (s.metadata && s.metadata.hasPendingWrites ? " (yerel)" : "")); A.clear(); s.docs.forEach(d => A.set(d.id, { id: d.id, ...d.data() })); x1 = true; birles(); }, e => { x1 = true; birles(); toast("İş emirleri okunamadı: " + (e.code || e.message)); }));
+    dataUnsubs.push(onSnapshot(query(collection(fs, "isemri"), where("bitis", ">=", Date.now() - 40 * 864e5)), s => { TSH.adim("bitenler geldi"); B.clear(); s.docs.forEach(d => { const v = d.data(); if (v.durum === "bitti") B.set(d.id, { id: d.id, ...v }); }); x2 = true; birles(); }, () => { x2 = true; birles(); }));
   } else
   dataUnsubs.push(onSnapshot(collection(fs, "isemri"), s => { PL.ie = s.docs.map(d => ({ id: d.id, ...d.data() })); c = true; done(); if (!IE_METRAJ_OK) setTimeout(() => stokAdSync().finally(ieMetrajGoc), 4000); }, e => { c = true; done(); toast("İş emirleri okunamadı: " + (e.code || e.message)); }));
   dataUnsubs.push(onSnapshot(doc(fs, "config", "planlama"), s => { const d = s.exists() ? s.data() : {}; PL.cfg = { mesaiBas: d.mesaiBas || "08:00", gunlukDk: Number(d.gunlukDk) || 540, cumartesi: d.cumartesi !== false }; plChanged(); }, () => {}));
@@ -4483,7 +4487,7 @@ function mesSipYukle() {
   dinle(documentId(), yeni); dinle("no", yeniNo);
 }
 let plDrawerRefresh = null;
-function plChanged() { if ($("#app").hidden) return; if (MESMOD.on) { if (plChanged.t) return; plChanged.t = setTimeout(() => { plChanged.t = 0; plCiz(); }, 120); return; } plCiz(); }
+function plChanged() { if ($("#app").hidden) return; if (MESMOD.on) { if (plChanged.t) return; plChanged.t = setTimeout(() => { plChanged.t = 0; TSH.adim("çizim"); plCiz(); TSH.adim("çizim bitti"); }, 120); return; } plCiz(); }
 function plCiz() { if ($("#app").hidden) return; if (!MESMOD.on || ROUTE === "home") renderHome(); if (ROUTE === "planlama") renderPlan(); if (plDrawerRefresh) plDrawerRefresh(); }
 
 function planTile(m) {
@@ -9578,7 +9582,7 @@ function mesBitir(F, act) {
     <div class="mesbl">${F.map((j, i) => { const q = Number(j.e.miktar) || 0; return `<div class="mesbr"><div><b>${esc(j.e.no)}</b><small>${esc(j.e.urunAd || "")} · ${j.stage ? esc(MES_ASM[j.stage][0]) : esc((j.e.ops[j.k] || {}).ad || "")}</small></div><label>Sağlam<input class="kin num" type="number" min="0" max="${q}" data-ba="${i}" value="${q}"></label><label>Fire<input class="kin num" type="number" min="0" data-bf="${i}" value="0"></label></div>`; }).join("")}</div>
     <div class="r"><button type="button" class="btn ghost" id="mbC">Vazgeç</button><button type="button" class="btn" id="mbO">Kaydet</button></div>`, (h, done) => {
     h.querySelector("#mbC").onclick = () => done(false);
-    h.querySelector("#mbO").onclick = async () => { h.querySelector("#mbO").disabled = true; TSH.not(`MES bitir · kaydet (${F.length} iş)`);
+    h.querySelector("#mbO").onclick = async () => { h.querySelector("#mbO").disabled = true; TSH.not(`MES bitir · kaydet (${F.length} iş)`); TSH.o.iz = []; TSH.adim("kaydet");
       for (let i = 0; i < F.length; i++) { const j = F[i], q = Number(j.e.miktar) || 0, n = Math.max(0, Number(h.querySelector(`[data-ba="${i}"]`).value) || 0), fi = Math.max(0, Number(h.querySelector(`[data-bf="${i}"]`).value) || 0);
         if (n >= q) await act(j, "bit", n, fi); else { await act(j, "adet", n, fi); if (!j.stage) { await new Promise(r => setTimeout(r, 150)); const e2 = PL.ie.find(x => x.id === j.e.id); if (e2 && (e2.ops[j.k] || {}).durum === "devam") await plOpAction(e2, j.k, "dur"); } }
         await new Promise(r => setTimeout(r, 150)); }
