@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "124"; TSH.o.v = APP_V;
+const APP_V = "125"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10513,6 +10513,8 @@ async function mhBilsoftFatura(L) {
         <p class="note" style="margin:0 0 10px"><b>${esc(c.unvan || L[0].s.cariAd || "")}</b>${c.bsId ? ` · Bilsoft cari ${esc(c.muhasebeKod || "#" + c.bsId)}` : ' · <b class="late">Bilsoft eşleşmesi yok</b>'} · ${sipler.map(s => esc(s.no)).join(", ")}</p>
         <div class="fgrid" style="gap:10px"><div class="field"><label for="mbsT">Fatura tarihi</label><input id="mbsT" type="date" value="${esc(W._t || TODAY)}"></div>
           <div class="field"><label for="mbsI">İrsaliye no</label><input id="mbsI" maxlength="120" value="${esc(W._i ?? irs.join(", "))}"></div>
+          <div class="field"><label for="mbsE">Fatura (evrak) no</label><input id="mbsE" maxlength="30" placeholder="Boş bırakın: sıradaki numara alınır" value="${esc(W._e || "")}"></div>
+          <div class="field"><label>Vade</label><input disabled value="${esc(Number(c.vade) > 0 ? nf(c.vade) + " gün (cari kartından)" : "Peşin vade (cari kartında vade yok)")}"></div>
           ${pbs.map(p => `<div class="field"><label>${esc(p)} kuru (TL)</label><input type="number" step="0.0001" min="0" data-kur="${esc(p)}" value="${esc(kur[p])}"></div>`).join("")}
           <div class="field full"><label for="mbsA">Açıklama</label><textarea id="mbsA" rows="2" maxlength="500">${esc(W._a ?? sipler.map(s => `${s.tarih ? fmtS(s.tarih) + " tarihli " : ""}${s.no} numaralı sipariştir.${s.musteriSipNo ? " Müşteri sipariş no: " + s.musteriSipNo + "." : ""}`).join(" "))}</textarea></div></div>
         <table class="bsc-t" style="margin:10px 0"><thead><tr><th>Stok kodu</th><th>Ürün</th><th class="sag">Miktar</th><th class="sag">Birim fiyat (TL)</th><th class="sag">İsk.</th><th class="sag">KDV</th><th class="sag">Tutar (KDV hariç)</th></tr></thead>
@@ -10521,23 +10523,26 @@ async function mhBilsoftFatura(L) {
         ${engel ? `<div class="bsres bs-hata"><b>${esc(engel)}</b></div>` : ""}
         ${kuruSonuc ? `<div class="bsres bs-${kuruSonuc.durum === "ok" ? "ok" : kuruSonuc.bitti ? "hata" : "bek"}"><b>${esc(kuruSonuc.mesaj || "Hazırlanıyor…")}</b>
           ${ks ? `<div class="bsad">Bilsoft carisi: <b>${esc(ks.cari.unvan)}</b> (${esc(ks.cari.kod || "#" + ks.cari.id)})</div>
-            <div class="bsad">Şablon alınan son satış faturası: <b>${esc(ks.sablon.evrakNo || "#" + ks.sablon.id)}</b> · tür: ${esc(ks.sablon.faturaTuru)} · ${Object.entries(ks.alanlar || {}).map(([k, v]) => `${esc(k)}=${esc(v)}`).join(", ")}</div>
+            <div class="bsad">Fatura no: <b>${esc(ks.evrakNo)}</b> <span class="note">(${esc(ks.evrakKaynak || "")}${ks.sonFatura ? ` · Bilsoft'taki son satış faturası ${esc(ks.sonFatura.evrakNo)} · ${esc(ks.sonFatura.tarih)}` : ""})</span></div>
+            <div class="bsad">SATIŞ FATURASI · Açık Hesap · tarih ${esc(String(ks.tarih || "").replace("T", " ").slice(0, 16))} · vade ${esc(ks.vade || "")} · kullanıcı ${esc(ks.kullanici || "-")} · şube ${esc(ks.sube || "-")} · stoksuz satırlar (stok bakiyesi değişmez)</div>
             <div class="bsad">Bilsoft'ta hesaplanan: ara toplam ${money(ks.toplam.net, "TRY")} · KDV ${money(ks.toplam.kdv, "TRY")} · <b>genel ${money(ks.toplam.genel, "TRY")}</b> · ${ks.satirSayi} satır</div>
             ${ks.faturaId ? `<div class="bsad"><span class="ok">✓</span> Bilsoft fatura #${esc(ks.faturaId)}${ks.evrakNo ? " · No " + esc(ks.evrakNo) : ""}</div>` : ""}` : ""}</div>` : ""}
-        <p class="note" style="margin:8px 0 0">Önce <b>Önizle</b>: Bilsoft'a hiçbir şey yazılmaz, sunucu faturayı hazırlayıp gösterir. Tutarlar doğruysa <b>Bilsoft'a kaydet</b>. Fatura Bilsoft'ta normal satış faturası olarak açılır; e-faturayı Bilsoft'tan her zamanki gibi gönderirsiniz.</p>
+        <p class="note" style="margin:8px 0 0">Önce <b>Önizle</b>: Bilsoft'a hiçbir şey yazılmaz, sunucu faturayı hazırlayıp gösterir. Tutarlar doğruysa <b>Bilsoft'a kaydet</b>. Fatura Bilsoft'ta açık hesap satış faturası olarak açılır, cariye borç yazılır; e-faturayı Bilsoft'tan her zamanki gibi gönderirsiniz.</p>
         <div class="r"><button type="button" class="btn ghost" id="mbsX">Kapat</button><button type="button" class="btn ghost" id="mbsK"${engel || calis ? " disabled" : ""}>Önizle</button><button type="button" class="btn" id="mbsO"${engel || calis || !(ks && ks.kuru && kuruSonuc.durum === "ok") ? " disabled" : ""}>Bilsoft'a kaydet</button></div>`;
-      const sakla = () => { W._t = W.querySelector("#mbsT").value; W._i = W.querySelector("#mbsI").value; W._a = W.querySelector("#mbsA").value; };
+      const sakla = () => { W._t = W.querySelector("#mbsT").value; W._i = W.querySelector("#mbsI").value; W._a = W.querySelector("#mbsA").value; W._e = W.querySelector("#mbsE").value.trim(); };
       W.querySelectorAll("[data-kur]").forEach(i => i.onchange = () => { sakla(); kur[i.dataset.kur] = i.value; kuruSonuc = null; ciz(); });
-      ["#mbsT", "#mbsI", "#mbsA"].forEach(s => W.querySelector(s).onchange = () => { sakla(); if (s === "#mbsT") { kuruSonuc = null; ciz(); } });
+      ["#mbsT", "#mbsI", "#mbsA", "#mbsE"].forEach(s => W.querySelector(s).onchange = () => { sakla(); if (s === "#mbsT" || s === "#mbsE") { kuruSonuc = null; ciz(); } });
       W.querySelector("#mbsX").onclick = () => done(false);
+      const ks0 = () => kuruSonuc && kuruSonuc.durum === "ok" && kuruSonuc.sonuc && kuruSonuc.sonuc.kuru ? kuruSonuc.sonuc : null;
       const gonder = async kuru => { sakla(); calis = true; kuruSonuc = { mesaj: kuru ? "Önizleme hazırlanıyor…" : "Bilsoft'a kaydediliyor…" }; ciz();
         const S2 = satirlar(), T2 = top(S2), s0 = sipler[0];
-        const p = { bsCariId: c.bsId, tarih: W._t || TODAY, aciklama: W._a || "", irsaliyeNo: W._i || "", siparisNo: sipler.map(s => s.no).join(", "), siparisTarihi: sipler.length === 1 && s0.tarih ? s0.tarih : "", yazi: tkYazi(Math.round(T2.genel * 100) / 100, "TRY"),
+        const evr = W._e || (!kuru && ks0() && ks0().evrakNo) || "";
+        const p = { bsCariId: c.bsId, tarih: W._t || TODAY, vadeGun: Number(c.vade) || 0, ...(evr ? { evrakNo: evr } : {}), aciklama: W._a || "", irsaliyeNo: W._i || "", siparisNo: sipler.map(s => s.no).join(", "), siparisTarihi: sipler.length === 1 && s0.tarih ? s0.tarih : "", yazi: tkYazi(Math.round(T2.genel * 100) / 100, "TRY"),
           kalemler: S2.map(({ pb, ...x }) => x) };
         const d = await bsIs(kuru ? "fatura_kuru" : "fatura", null, p); calis = false; kuruSonuc = d;
-        if (!kuru && d.durum === "ok" && d.sonuc && d.sonuc.faturaId) {
+        if (!kuru && d.durum === "ok" && d.sonuc && !d.sonuc.kuru) {
           try { const now = Date.now(), no = d.sonuc.evrakNo || "Bilsoft #" + d.sonuc.faturaId;
-            for (let i = 0; i < L.length; i += 400) { const b = writeBatch(fs); L.slice(i, i + 400).forEach(r => b.set(doc(fs, "muhasebe_fatura", r.id), { spId: r.s.id, spNo: r.s.no, sevkAt: r.x.at || r.si, k: r.y.k, faturaNo: no, tarih: p.tarih, not: "Bilsoft'a programdan kesildi", bilsoftId: d.sonuc.faturaId, by: ME.name, at: now })); await b.commit(); }
+            for (let i = 0; i < L.length; i += 400) { const b = writeBatch(fs); L.slice(i, i + 400).forEach(r => b.set(doc(fs, "muhasebe_fatura", r.id), { spId: r.s.id, spNo: r.s.no, sevkAt: r.x.at || r.si, k: r.y.k, faturaNo: no, tarih: p.tarih, not: "Bilsoft'a programdan kesildi", bilsoftId: d.sonuc.faturaId || null, by: ME.name, at: now })); await b.commit(); }
             L.forEach(r => MH.sec.delete(r.id)); toast(`Fatura Bilsoft'a kaydedildi · ${no}`);
           } catch (x) { toast("Fatura Bilsoft'ta açıldı ama ERP'de işaretlenemedi: " + writeErr(x)); }
         }

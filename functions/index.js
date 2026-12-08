@@ -207,7 +207,7 @@ exports.bilsoftIs = onDocumentCreated({ region: "europe-west3", document: "bilso
   try {
     if (d.tip === "fatura" || d.tip === "fatura_kuru") {
       const s = await faturaKes(d.fatura || {}, d.tip === "fatura_kuru");
-      await ref.update({ durum: "ok", mesaj: s.kuru ? "Önizleme hazır (Bilsoft'a bir şey yazılmadı)" : `Fatura Bilsoft'a kaydedildi${s.evrakNo ? " · No " + s.evrakNo : ""} · #${s.faturaId}`, sonuc: s, bitti: Date.now() }); return;
+      await ref.update({ durum: "ok", mesaj: s.kuru ? "Önizleme hazır (Bilsoft'a bir şey yazılmadı)" : `Fatura Bilsoft'a kaydedildi${s.evrakNo ? " · No " + s.evrakNo : ""}${s.faturaId ? " · #" + s.faturaId : ""}`, sonuc: s, bitti: Date.now() }); return;
     }
     if (["cari_oku", "cari_yaz", "cari_ekle"].includes(d.tip)) { await ref.update({ ...(await bilsoftCari(d)), bitti: Date.now() }); return; }
     if (d.tip !== "test") throw new Error("Bilinmeyen işlem");
