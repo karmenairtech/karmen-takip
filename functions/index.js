@@ -170,7 +170,7 @@ exports.pushDeneme = onDocumentCreated({ ...tetikOpt, document: "push_test/{id}"
 
 // --- Bilsoft V3: yönetici "Bağlantıyı test et" dediğinde bilsoft_is/{id} oluşur, sonuç aynı belgeye yazılır ---
 // Tipler: test · cari_oku (tüm kartlar bilsoft_cari'ye kopyalanır) · cari_yaz (alan güncelle) · cari_ekle (yeni kart)
-const { BILSOFT, baglantiTesti, cariHepsi, cariGuncelle, cariEkle, faturaKes } = require("./bilsoft");
+const { BILSOFT, baglantiTesti, cariHepsi, cariGuncelle, cariEkle, faturaKes, faturaBul } = require("./bilsoft");
 const BS_ALAN = ["faturaUnvan", "vergiDairesi", "vergiNo", "faturaAdres", "faturaIl", "faturaIlce", "tel", "cep", "mail", "webAdresi"];
 async function bilsoftCari(d) {
   if (d.tip === "cari_oku") {
@@ -205,6 +205,10 @@ exports.bilsoftIs = onDocumentCreated({ region: "europe-west3", document: "bilso
   const U = await uyeler(), ben = U.find(u => u.email === String(d.email || "").toLowerCase());
   if (!ben || !ben.admin) { await ref.update({ durum: "hata", mesaj: "Yalnızca yönetici", bitti: Date.now() }); return; }
   try {
+    if (d.tip === "fatura_bul") {
+      const s = await faturaBul(d.fatura && d.fatura.evrakNo);
+      await ref.update({ durum: "ok", mesaj: s.eslesen.length ? `${s.eslesen.length} fatura bulundu` : "Bu numarayla fatura bulunamadı", sonuc: s, bitti: Date.now() }); return;
+    }
     if (d.tip === "fatura" || d.tip === "fatura_kuru") {
       const s = await faturaKes(d.fatura || {}, d.tip === "fatura_kuru");
       await ref.update({ durum: "ok", mesaj: s.kuru ? "Önizleme hazır (Bilsoft'a bir şey yazılmadı)" : `Fatura Bilsoft'a kaydedildi${s.evrakNo ? " · No " + s.evrakNo : ""}${s.faturaId ? " · #" + s.faturaId : ""}`, sonuc: s, bitti: Date.now() }); return;

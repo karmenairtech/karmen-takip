@@ -141,8 +141,23 @@ async function faturaKes(p, kuru) {
   const a = await istek(c, "/api/Fatura/Add", govde, t);
   if (hataMi(a)) throw new Error("Fatura kaydedilemedi: " + mesajOf(a));
   let fid = (o => o && typeof o === "object" ? o.id : null)(nesneBul(a.j)); if (fid == null && typeof a.j === "number") fid = a.j;
-  if (!fid) { SON = null; const x = await sonSatisFaturasi(c, t).catch(() => null); if (x && x.evrakNo === ev.no) fid = x.id; }
+  const ham = kisa(a.j || a.metin || ("HTTP " + a.status), 600);
+  if (!fid) { const L = await faturaAra(c, t, ev.no).catch(() => []); const x = L.find(z => String(z.evrakNo) === ev.no); if (x) fid = x.id; }
   SON = null;
-  return { kuru: false, faturaId: fid || null, ...ozet };
+  if (!fid) throw new Error("Bilsoft isteği hatasız yanıtladı ama fatura Bilsoft'ta bulunamadı; ERP'de işaretlenmedi. Bilsoft yanıtı: " + ham);
+  return { kuru: false, faturaId: fid, yanit: ham, ...ozet };
 }
-module.exports = { BILSOFT, baglantiTesti, cariHepsi, cariGuncelle, cariEkle, faturaKes };
+const fatSade = f => ({ id: f.id, evrakNo: f.evrakNo || "", tarih: String(f.fatTarih || "").slice(0, 16), unvan: f.unvan || "", gtoplam: f.gtoplam, faturaTuru: f.faturaTuru || "", sube: f.subeAdi || "", kullanici: f.kullaniciAdi || "", efatura: f.eFaturaDurum || "" });
+async function faturaAra(c, t, no) {
+  const r = await istek(c, "/api/Fatura/getall", { veri: { evrakNo: no }, pagingOptions: { pageSize: 20, pageNumber: 1 }, orderBy: "id", desc: true }, t);
+  return (listeBul(r.j) || []).filter(f => !no || String(f.evrakNo || "").includes(no));
+}
+// Evrak numarasıyla ve son kayıtlar arasında fatura arar (yalnızca okuma)
+async function faturaBul(no) {
+  const c = ayar(), t = await giris(c); no = String(no || "").trim();
+  const es = no ? (await faturaAra(c, t, no)).map(fatSade) : [];
+  const r = await istek(c, "/api/Fatura/getall", { pagingOptions: { pageSize: 15, pageNumber: 1 }, orderBy: "id", desc: true }, t);
+  const son = (listeBul(r.j) || []).sort((a, b) => b.id - a.id).slice(0, 15).map(fatSade);
+  return { aranan: no, eslesen: es, son };
+}
+module.exports = { BILSOFT, baglantiTesti, cariHepsi, cariGuncelle, cariEkle, faturaKes, faturaBul };

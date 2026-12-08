@@ -448,7 +448,7 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isAdmin() && request.resource.data.uid == request.auth.uid && request.resource.data.email == myEmail()
         && request.resource.data.keys().hasOnly(['tip', 'uid', 'email', 'at', 'kalemler', 'fatura'])
-        && request.resource.data.tip in ['test', 'cari_oku', 'cari_yaz', 'cari_ekle', 'fatura', 'fatura_kuru']
+        && request.resource.data.tip in ['test', 'cari_oku', 'cari_yaz', 'cari_ekle', 'fatura', 'fatura_kuru', 'fatura_bul']
         && (!('kalemler' in request.resource.data) || (request.resource.data.kalemler is list && request.resource.data.kalemler.size() <= 50));
     }
     // Bilsoft'tan okunan cari kartların kopyası (yalnızca sunucu yazar)

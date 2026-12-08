@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "125"; TSH.o.v = APP_V;
+const APP_V = "126"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10695,8 +10695,14 @@ function renderBilsoft() {
       ${(S.adimlar || []).map(a => `<div class="bsad"><span class="${a.ok ? "ok" : "no"}">${a.ok ? "✓" : "✗"}</span> <b>${esc(a.ad)}</b> · ${esc(a.mesaj || "")}</div>`).join("")}
       ${(S.ornek || []).length ? `<div class="note" style="margin-top:6px">Okunan cariler: ${S.ornek.map(esc).join(" · ")}</div>` : ""}
       ${S.bitti ? `<div class="note">${new Date(S.bitti).toLocaleString("tr-TR")}</div>` : ""}</div>` : ""}
-    <div class="bsbtns"><button class="btn ghost" id="bsTest" type="button"${bekle ? " disabled" : ""}>Bağlantıyı test et</button><button class="btn" id="bsCari" type="button">Cari eşitleme</button></div></div>`;
+    <div class="bsbtns"><button class="btn ghost" id="bsTest" type="button"${bekle ? " disabled" : ""}>Bağlantıyı test et</button><button class="btn" id="bsCari" type="button">Cari eşitleme</button></div>
+    <div class="bsbtns" style="margin-top:12px;align-items:center"><input class="f" id="bsFn" placeholder="Fatura (evrak) no, örn. KRM2026000002052" style="max-width:340px"><button class="btn ghost" id="bsFa" type="button">Faturayı Bilsoft'ta ara</button></div>
+    <div id="bsFr"></div></div>`;
   $("#bsCari").onclick = () => bsCariAc();
+  $("#bsFa").onclick = async () => { const no = $("#bsFn").value.trim(), out = $("#bsFr"), b = $("#bsFa"); b.disabled = true; out.innerHTML = `<div class="bsres bs-bek"><b>Bilsoft'ta aranıyor…</b></div>`;
+    const d = await bsIs("fatura_bul", null, { evrakNo: no }); b.disabled = false; const S = d.sonuc || {};
+    const tablo = L => `<table class="bsc-t"><thead><tr><th>#</th><th>Evrak no</th><th>Tarih</th><th>Unvan</th><th class="sag">Genel toplam</th><th>Tür</th><th>Şube</th><th>Kullanıcı</th><th>e-Fatura</th></tr></thead><tbody>${L.map(f => `<tr><td>${esc(f.id)}</td><td class="num">${esc(f.evrakNo)}</td><td>${esc(String(f.tarih || "").replace("T", " "))}</td><td>${esc(f.unvan)}</td><td class="sag num">${money(Number(f.gtoplam) || 0, "TRY")}</td><td>${esc(f.faturaTuru)}</td><td>${esc(f.sube)}</td><td>${esc(f.kullanici)}</td><td>${esc(f.efatura)}</td></tr>`).join("")}</tbody></table>`;
+    out.innerHTML = `<div class="bsres bs-${d.durum === "ok" ? "ok" : "hata"}"><b>${esc(d.mesaj || "")}</b>${(S.eslesen || []).length ? tablo(S.eslesen) : ""}${(S.son || []).length ? `<div class="bsad" style="margin-top:8px">Bilsoft'taki son kayıtlı faturalar:</div>${tablo(S.son)}` : ""}</div>`; };
   $("#bsTest").onclick = async () => {
     try { const r = await addDoc(collection(fs, "bilsoft_is"), { tip: "test", uid: ME.uid, email: ME.email, at: Date.now() });
       BSF.son = { durum: "bek" }; renderBilsoft(); if (BSF.unsub) BSF.unsub();
