@@ -91,10 +91,9 @@ async function cariEkle(alan) {
 const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
 const yerel = d => { const x = new Date(d.getTime() + 3 * 3600e3).toISOString(); return x.slice(0, 19); };   // Türkiye saati
 let SON = null, SON_AT = 0;
-async function sonSatisFaturasi(c, t) {   // evrak no tahmini ve kullanıcı/şube bilgisi için en son satış faturası
+async function sonSatisFaturasi(c, t) {   // evrak no tahmini ve kullanıcı/şube bilgisi için en son satış faturası (son 60 gün)
   if (SON && Date.now() - SON_AT < 60e3) return SON;
-  const r = await istek(c, "/api/Fatura/getall", { veri: { faturaTuru: "SATIŞ FATURASI" }, pagingOptions: { pageSize: 50, pageNumber: 1 }, orderBy: "id", desc: true }, t);
-  const L = (listeBul(r.j) || []).filter(f => String(f.faturaTuru || "").toLocaleUpperCase("tr") === "SATIŞ FATURASI").sort((a, b) => b.id - a.id);
+  const L = (await faturaListe(c, t, 60)).filter(f => String(f.faturaTuru || "").toLocaleUpperCase("tr") === "SATIŞ FATURASI");
   SON = L[0] || null; SON_AT = Date.now(); return SON;
 }
 const sonrakiNo = no => { const m = String(no || "").match(/^(.*?)(\d+)$/); if (!m) return ""; const n = String(BigInt(m[2]) + 1n); return m[1] + n.padStart(m[2].length, "0"); };
@@ -148,16 +147,26 @@ async function faturaKes(p, kuru) {
   return { kuru: false, faturaId: fid, yanit: ham, ...ozet };
 }
 const fatSade = f => ({ id: f.id, evrakNo: f.evrakNo || "", tarih: String(f.fatTarih || "").slice(0, 16), unvan: f.unvan || "", gtoplam: f.gtoplam, faturaTuru: f.faturaTuru || "", sube: f.subeAdi || "", kullanici: f.kullaniciAdi || "", efatura: f.eFaturaDurum || "" });
-async function faturaAra(c, t, no) {
-  const r = await istek(c, "/api/Fatura/getall", { veri: { evrakNo: no }, pagingOptions: { pageSize: 20, pageNumber: 1 }, orderBy: "id", desc: true }, t);
-  return (listeBul(r.j) || []).filter(f => !no || String(f.evrakNo || "").includes(no));
+// Bilsoft getall "veri" ve "orderBy" alanlarını dikkate almıyor: arama kelimesi ve tarih aralığıyla okunur, süzme burada yapılır
+const gunStr = (g) => { const d = new Date(Date.now() + 3 * 3600e3 + g * 864e5); return d.toISOString().slice(0, 10); };
+async function faturaListe(c, t, gunGeri, ek) {
+  const M = new Map(), ekle = r => (listeBul(r.j) || []).forEach(f => { if (f && f.id != null) M.set(f.id, f); });
+  const tarih = { baslangicTarih: gunStr(-gunGeri) + "T00:00:00", bitisTarih: gunStr(1) + "T23:59:59", tarihSutunAdi: "fatTarih" };
+  for (let p = 1; p <= 10; p++) { const r = await istek(c, "/api/Fatura/GetListFatTarih", { ...tarih, ...(ek || {}), pagingOptions: { pageSize: 500, pageNumber: p } }, t); if (hataMi(r)) break; const n = M.size; ekle(r); if ((listeBul(r.j) || []).length < 500 || M.size === n) break; }
+  return [...M.values()].sort((a, b) => b.id - a.id);
 }
-// Evrak numarasıyla ve son kayıtlar arasında fatura arar (yalnızca okuma)
+async function faturaAra(c, t, no) {
+  const M = new Map();
+  const r = await istek(c, "/api/Fatura/getall", { aranacakKelime: no, aranacakKelimeSutuns: ["evrakNo"], pagingOptions: { pageSize: 50, pageNumber: 1 } }, t);
+  (listeBul(r.j) || []).forEach(f => M.set(f.id, f));
+  (await faturaListe(c, t, 45).catch(() => [])).forEach(f => M.set(f.id, f));
+  return [...M.values()].filter(f => String(f.evrakNo || "").trim() === no).sort((a, b) => b.id - a.id);
+}
+// Evrak numarasıyla ve son 10 günün faturaları arasında arar (yalnızca okuma)
 async function faturaBul(no) {
   const c = ayar(), t = await giris(c); no = String(no || "").trim();
   const es = no ? (await faturaAra(c, t, no)).map(fatSade) : [];
-  const r = await istek(c, "/api/Fatura/getall", { pagingOptions: { pageSize: 15, pageNumber: 1 }, orderBy: "id", desc: true }, t);
-  const son = (listeBul(r.j) || []).sort((a, b) => b.id - a.id).slice(0, 15).map(fatSade);
+  const son = (await faturaListe(c, t, 10)).slice(0, 15).map(fatSade);
   return { aranan: no, eslesen: es, son };
 }
 module.exports = { BILSOFT, baglantiTesti, cariHepsi, cariGuncelle, cariEkle, faturaKes, faturaBul };

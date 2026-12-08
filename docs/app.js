@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "126"; TSH.o.v = APP_V;
+const APP_V = "127"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10528,7 +10528,7 @@ async function mhBilsoftFatura(L) {
             <div class="bsad">Bilsoft'ta hesaplanan: ara toplam ${money(ks.toplam.net, "TRY")} · KDV ${money(ks.toplam.kdv, "TRY")} · <b>genel ${money(ks.toplam.genel, "TRY")}</b> · ${ks.satirSayi} satır</div>
             ${ks.faturaId ? `<div class="bsad"><span class="ok">✓</span> Bilsoft fatura #${esc(ks.faturaId)}${ks.evrakNo ? " · No " + esc(ks.evrakNo) : ""}</div>` : ""}` : ""}</div>` : ""}
         <p class="note" style="margin:8px 0 0">Önce <b>Önizle</b>: Bilsoft'a hiçbir şey yazılmaz, sunucu faturayı hazırlayıp gösterir. Tutarlar doğruysa <b>Bilsoft'a kaydet</b>. Fatura Bilsoft'ta açık hesap satış faturası olarak açılır, cariye borç yazılır; e-faturayı Bilsoft'tan her zamanki gibi gönderirsiniz.</p>
-        <div class="r"><button type="button" class="btn ghost" id="mbsX">Kapat</button><button type="button" class="btn ghost" id="mbsK"${engel || calis ? " disabled" : ""}>Önizle</button><button type="button" class="btn" id="mbsO"${engel || calis || !(ks && ks.kuru && kuruSonuc.durum === "ok") ? " disabled" : ""}>Bilsoft'a kaydet</button></div>`;
+        <div class="r"><button type="button" class="btn ghost" id="mbsX">Kapat</button><button type="button" class="btn ghost" id="mbsK"${engel || calis ? " disabled" : ""}>Önizle</button><button type="button" class="btn" id="mbsO" disabled title="Faturanın Bilsoft'ta taslak olarak açılması hazırlanıyor">Bilsoft taslaklarına kaydet (hazırlanıyor)</button></div>`;
       const sakla = () => { W._t = W.querySelector("#mbsT").value; W._i = W.querySelector("#mbsI").value; W._a = W.querySelector("#mbsA").value; W._e = W.querySelector("#mbsE").value.trim(); };
       W.querySelectorAll("[data-kur]").forEach(i => i.onchange = () => { sakla(); kur[i.dataset.kur] = i.value; kuruSonuc = null; ciz(); });
       ["#mbsT", "#mbsI", "#mbsA", "#mbsE"].forEach(s => W.querySelector(s).onchange = () => { sakla(); if (s === "#mbsT" || s === "#mbsE") { kuruSonuc = null; ciz(); } });
@@ -10548,7 +10548,7 @@ async function mhBilsoftFatura(L) {
         }
         ciz(); };
       const kb = W.querySelector("#mbsK"); if (kb) kb.onclick = () => gonder(true);
-      const ob = W.querySelector("#mbsO"); if (ob) ob.onclick = () => { if (ob.dataset.a !== "1") { ob.dataset.a = "1"; ob.textContent = "Emin misiniz? Tekrar basın"; return; } gonder(false); };
+      const ob = W.querySelector("#mbsO"); if (ob && !ob.disabled) ob.onclick = () => { if (ob.dataset.a !== "1") { ob.dataset.a = "1"; ob.textContent = "Emin misiniz? Tekrar basın"; return; } gonder(false); };
     };
     ciz();
   });
