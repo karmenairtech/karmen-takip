@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "131"; TSH.o.v = APP_V;
+const APP_V = "132"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -5842,10 +5842,19 @@ async function saStokAra(q) {
   const c = collection(fs, "stok"); let s;
   try {
     if (/^[a-zçğıöşü]{1,4}-[0-9a-z]*$/i.test(q)) { const Q = q.toLocaleUpperCase("tr"); s = await getDocs(query(c, where("kod", ">=", Q), where("kod", "<=", Q + ""), orderBy("kod"), limit(12))); }
-    else s = await getDocs(query(c, where("kelimeler", "array-contains", skBestTok(q).slice(0, 11)), limit(40)));
+    else {
+      // Firestore tek kelimeyle arar: en ayırt edici 3 kelimenin her biriyle ayrı sorgu yapılır, sonuçlar birleştirilip bütün kelimelere göre süzülür
+      const T = [...new Set(skNorm(q).split(/[^0-9a-zçğıöşü]+/).filter(Boolean).map(t => t.slice(0, 11)))];
+      const sec = T.slice().sort((x, y) => (/\d/.test(y) - /\d/.test(x)) || y.length - x.length).slice(0, 3);
+      const S = await Promise.all(sec.map(t => getDocs(query(c, where("kelimeler", "array-contains", t), limit(T.length < 2 ? 80 : 400)))));
+      const M = new Map(); S.forEach(x => x.docs.forEach(d => M.set(d.id, d))); s = { docs: [...M.values()] };
+    }
   } catch (e) { return []; }
-  const toks = skNorm(q).split(/[^0-9a-zçğıöşü]+/).filter(Boolean);
-  return s.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.aktif !== false && (toks.length < 2 || toks.every(t => (i.kelimeler || []).some(w => w.startsWith(t.slice(0, 11)))))).slice(0, 12);
+  const toks = [...new Set(skNorm(q).split(/[^0-9a-zçğıöşü]+/).filter(Boolean).map(t => t.slice(0, 11)))];
+  const W = i => new Set(skNorm([i.ad, i.kod, i.olcu].join(" ")).split(/[^0-9a-zçğıöşü]+/).filter(Boolean));
+  const puan = i => { const w = W(i); return toks.reduce((a, t) => a + (w.has(t) ? 2 : [...w].some(x => x.startsWith(t)) ? 1 : 0), 0); };
+  return s.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => i.aktif !== false && toks.every(t => (i.kelimeler || []).some(w => w.startsWith(t))))
+    .sort((x, y) => puan(y) - puan(x) || String(x.ad || "").length - String(y.ad || "").length || String(x.kod || "").localeCompare(String(y.kod || ""), "tr")).slice(0, 30);
 }
 const saKalemFromStok = (i, extra = {}) => ({ sid: i.id, kod: i.kod, ad: i.ad, tanim: i.tanim || "", birim: i.birim || "Adet", miktar: 1, tedKod: (i.ted && i.ted.kod) || "", ...extra });
 // Açık siparişlerde yoldaki miktar (stok kartı için)
