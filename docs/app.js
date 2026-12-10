@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "132"; TSH.o.v = APP_V;
+const APP_V = "133"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -5837,17 +5837,23 @@ async function saPriceLog(sid, e, setCurrent = true) {
   await setDoc(doc(fs, "stok_fiyat", sid), data, { merge: true }); SA.fiyat[sid] = { ...f, ...data };
 }
 // Stokta ara (kod öneki ya da kelime); en fazla 12 sonuç
+const SK_SAY = new Map();   // arama kelimesi → kaç stok kartında geçtiği (10 dk önbellek)
 async function saStokAra(q) {
   q = String(q || "").trim(); if (q.length < 2 || lvl("stok") === "none" && lvl("satinalma") === "none") return [];
   const c = collection(fs, "stok"); let s;
   try {
     if (/^[a-zçğıöşü]{1,4}-[0-9a-z]*$/i.test(q)) { const Q = q.toLocaleUpperCase("tr"); s = await getDocs(query(c, where("kod", ">=", Q), where("kod", "<=", Q + ""), orderBy("kod"), limit(12))); }
     else {
-      // Firestore tek kelimeyle arar: en ayırt edici 3 kelimenin her biriyle ayrı sorgu yapılır, sonuçlar birleştirilip bütün kelimelere göre süzülür
-      const T = [...new Set(skNorm(q).split(/[^0-9a-zçğıöşü]+/).filter(Boolean).map(t => t.slice(0, 11)))];
-      const sec = T.slice().sort((x, y) => (/\d/.test(y) - /\d/.test(x)) || y.length - x.length).slice(0, 3);
-      const S = await Promise.all(sec.map(t => getDocs(query(c, where("kelimeler", "array-contains", t), limit(T.length < 2 ? 80 : 400)))));
-      const M = new Map(); S.forEach(x => x.docs.forEach(d => M.set(d.id, d))); s = { docs: [...M.values()] };
+      // Firestore tek kelimeyle arar: her kelimenin kaç üründe geçtiği sayılır (ucuz), en az geçen kelimeyle o kelimeyi içeren ürünlerin TAMAMI
+      // okunur ve bütün kelimelere göre süzülür. Böylece "yuvarlak kanal Ø900" gibi aramalarda hiçbir ürün sınır yüzünden kaçmaz.
+      const T = [...new Set(skNorm(q).split(/[^0-9a-zçğıöşü]+/).filter(Boolean).map(t => t.slice(0, 11)))].slice(0, 6);
+      if (T.length < 2) s = await getDocs(query(c, where("kelimeler", "array-contains", T[0] || skBestTok(q)), limit(80)));
+      else {
+        const N = await Promise.all(T.map(async t => { const h = SK_SAY.get(t); if (h && Date.now() - h.at < 6e5) return h.n;
+          try { const n = (await getCountFromServer(query(c, where("kelimeler", "array-contains", t)))).data().count; SK_SAY.set(t, { n, at: Date.now() }); return n; } catch (e) { return 1e9; } }));
+        const i0 = N.indexOf(Math.min(...N)); if (N[i0] === 0) return [];
+        s = await getDocs(query(c, where("kelimeler", "array-contains", T[i0]), limit(Math.min(Math.max(N[i0], 50), 2000))));
+      }
     }
   } catch (e) { return []; }
   const toks = [...new Set(skNorm(q).split(/[^0-9a-zçğıöşü]+/).filter(Boolean).map(t => t.slice(0, 11)))];
