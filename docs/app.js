@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "133"; TSH.o.v = APP_V;
+const APP_V = "134"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -7800,7 +7800,7 @@ async function spOpenForm(id, pre) {
             return `<div class="spkr${k.renk && varsR && spRenkKey(k.renk) !== spRenkKey(varsR) ? " fark" : ""}">
               <div class="spk1"><span class="spsn" title="Sıra no">${i + 1}</span><span class="num skk">${esc(k.kod || "Serbest")}</span> <b>${esc(k.ad)}</b>${plan ? ` <span class="kst" style="--tc:var(--brand)">${nf(plan)} planlandı</span>` : ""}
                 <input class="kin num" id="qM${i}" type="number" min="0" step="any" value="${esc(k.miktar)}" aria-label="Miktar"><select class="kin" id="qB${i}" aria-label="Birim">${[...new Set([...ST_BIRIM, k.birim].filter(Boolean))].map(b => opt(b, b, k.birim || "Adet")).join("")}</select>
-                <button type="button" class="btn ghost sm" data-qrm="${i}" aria-label="Kalemi kaldır"${Number(k.sevk) > 0 ? " disabled title=\"Sevk edilmiş kalem silinemez\"" : (k.ie || []).length ? " title=\"İş emri açılmış kalem: kaydederken iş emrine yansıtmayı seçersiniz\"" : ""}>×</button></div>
+                <button type="button" class="btn ghost sm" data-qu="${i}" aria-label="Yukarı taşı" title="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button type="button" class="btn ghost sm" data-qd="${i}" aria-label="Aşağı taşı" title="Aşağı taşı"${i < K.length - 1 ? "" : " disabled"}>↓</button><button type="button" class="btn ghost sm" data-qrm="${i}" aria-label="Kalemi kaldır"${Number(k.sevk) > 0 ? " disabled title=\"Sevk edilmiş kalem silinemez\"" : (k.ie || []).length ? " title=\"İş emri açılmış kalem: kaydederken iş emrine yansıtmayı seçersiniz\"" : ""}>×</button></div>
               <div class="spk2"><button type="button" class="btn ghost sm sprb" data-qr="${i}">${k.renk ? spSw(k.renk) + " " + esc(spRenkAd(k.renk)) : '<span class="late">Renk seç</span>'}</button>
                 ${vl.map(x => spVarHtml(i, x, k)).join("")}
                 <input class="kin" data-qo="${i}" maxlength="120" value="${esc(k.ozel || "")}" placeholder="Özel istek / varyasyon" style="flex:1 1 160px">
@@ -7832,6 +7832,8 @@ async function spOpenForm(id, pre) {
     spVarBind(K);
     document.querySelectorAll("[data-qo]").forEach(s => s.oninput = () => { K[Number(s.dataset.qo)].ozel = s.value.trim(); if (s.tagName === "TEXTAREA") { s.style.height = "auto"; s.style.height = s.scrollHeight + 2 + "px"; } });
     document.querySelectorAll("[data-qrm]").forEach(b => b.onclick = () => { keep(); K.splice(Number(b.dataset.qrm), 1); paint(); });
+    document.querySelectorAll("[data-qu]").forEach(b => b.onclick = () => { keep(); const i = Number(b.dataset.qu); [K[i - 1], K[i]] = [K[i], K[i - 1]]; paint(); });
+    document.querySelectorAll("[data-qd]").forEach(b => b.onclick = () => { keep(); const i = Number(b.dataset.qd); [K[i + 1], K[i]] = [K[i], K[i + 1]]; paint(); });
     document.querySelectorAll("[data-qac]").forEach(s => { const fit = () => { s.style.height = "auto"; s.style.height = s.scrollHeight + 2 + "px"; }; if (s.value) fit(); s.oninput = () => { K[Number(s.dataset.qac)].aciklama = s.value.trim(); fit(); }; });
     const sumYaz = () => { const s = $("#spSumB"); if (s) s.innerHTML = spSumHtml(K, ($("#fPb") || {}).value || "TRY", ($("#fKur") || {}).value, f.fTop, f.fTopK); };
     if (pr) K.forEach((k, i) => ["qM", "qF", "qI", "qK"].forEach(p => { const el = $("#" + p + i); if (el) el.addEventListener("input", () => { keep(); const pbx = ($("#fPb") || {}).value || "TRY", t = $("#qTt" + i), n = $("#qNt" + i); if (t) t.textContent = money(saLine(K[i]).net, pbx); if (n) n.textContent = "Net " + money((Number(K[i].fiyat) || 0) * (1 - (Number(K[i].isk) || 0) / 100), pbx); sumYaz(); }); }));
@@ -8672,7 +8674,7 @@ async function tkOpenForm(id, o = {}) {
           <div class="spk">${K.length ? K.map((k, i) => `<div class="spkr tkr">
             <div class="spk1"><span class="spsn" title="Sıra no">${i + 1}</span><span class="tkth" data-th="${i}"></span><span class="num skk">${esc(k.kod || "Serbest")}</span>${k.sid ? ` <b>${esc(k.ad)}</b>` : `<input class="kin" id="qAd${i}" maxlength="140" value="${esc(k.ad)}" style="flex:1 1 220px">`}
               <input class="kin num" id="qM${i}" type="number" min="0" step="any" value="${esc(k.miktar)}" aria-label="Miktar"><select class="kin" id="qB${i}" aria-label="Birim">${[...new Set([...ST_BIRIM, "MT", "SET", k.birim].filter(Boolean))].map(b => opt(b, b, k.birim || "Adet")).join("")}</select>
-              <button type="button" class="btn ghost sm" data-qu="${i}" aria-label="Yukarı" title="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button type="button" class="btn ghost sm" data-qrm="${i}" aria-label="Kalemi kaldır">×</button></div>
+              <button type="button" class="btn ghost sm" data-qu="${i}" aria-label="Yukarı taşı" title="Yukarı taşı"${i ? "" : " disabled"}>↑</button><button type="button" class="btn ghost sm" data-qd="${i}" aria-label="Aşağı taşı" title="Aşağı taşı"${i < K.length - 1 ? "" : " disabled"}>↓</button><button type="button" class="btn ghost sm" data-qrm="${i}" aria-label="Kalemi kaldır">×</button></div>
             <div class="spk2">
               <button type="button" class="btn ghost sm sprb" data-qr="${i}">${k.renk ? spSw(k.renk) + " " + esc(spRenkAd(k.renk)) : "Renk seç"}</button>
               ${spVarList(k.kod, k.ad).map(x => spVarHtml(i, x, k)).join("")}
@@ -8702,6 +8704,7 @@ async function tkOpenForm(id, o = {}) {
     document.querySelectorAll("[data-qo]").forEach(s => s.oninput = () => { K[Number(s.dataset.qo)].ozel = s.value.trim(); if (s.tagName === "TEXTAREA") { s.style.height = "auto"; s.style.height = s.scrollHeight + 2 + "px"; } });
     document.querySelectorAll("[data-qrm]").forEach(b => b.onclick = () => { keep(); K.splice(Number(b.dataset.qrm), 1); paint(); });
     document.querySelectorAll("[data-qu]").forEach(b => b.onclick = () => { keep(); const i = Number(b.dataset.qu); [K[i - 1], K[i]] = [K[i], K[i - 1]]; paint(); });
+    document.querySelectorAll("[data-qd]").forEach(b => b.onclick = () => { keep(); const i = Number(b.dataset.qd); [K[i + 1], K[i]] = [K[i], K[i + 1]]; paint(); });
     let fotoI = -1; document.querySelectorAll("[data-qf]").forEach(b => b.onclick = () => { keep(); fotoI = Number(b.dataset.qf); $("#tFotoF").click(); });
     $("#tFotoF").onchange = async e => { const fl = e.target.files[0]; e.target.value = ""; if (!fl || fotoI < 0) return; try { const img = await loadImage(fl); K[fotoI].foto = shrinkImg(img, 360, 45000); paint(); } catch (x) { toast(x.message); } };
     const upd = () => { keep(); const pb2 = $("#tPb").value; K.forEach((k, i) => { const a = $("#qNt" + i), b = $("#qTt" + i); if (a) a.textContent = "Net " + money(tkNet(k), pb2); if (b) b.textContent = money((Number(k.miktar) || 0) * tkNet(k), pb2); }); $("#poSum").innerHTML = saSumHtml(K.map(k => ({ miktar: k.miktar, fiyat: k.liste, isk: k.isk, kdv: k.kdv ?? 20 })), pb2, $("#tKur").value); };
