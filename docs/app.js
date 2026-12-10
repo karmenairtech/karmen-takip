@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "134"; TSH.o.v = APP_V;
+const APP_V = "135"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -7553,7 +7553,11 @@ const spSevkKalan = k => Math.max(0, (Number(k.miktar) || 0) - (Number(k.sevk) |
 // Önceden ilerleme yüzdesi kullanılıyordu; menfez bitince ürün boyadayken yarısı "üretildi" görünüyordu.
 function plIeHazir(e) { const q = Number(e.miktar) || 0; if (e.durum === "bitti") return q; const O = (e.ops || []).filter(o => !o.atlandi); if (!O.length) return 0;
   return Math.max(0, Math.min(q, ...O.map(o => o.durum === "bitti" ? q : Math.min(q, Number(o.tamam) || 0)))); }
-function spUretilen(k) { let u = Number(k.stok) || 0; (k.ie || []).forEach(x => { const e = spIeOf(x.id); if (!e) return; if (e.durum === "bitti") u += Number(x.miktar) || 0; else if (e.durum !== "iptal") { const q = Number(e.miktar) || 0; u += q ? Math.floor((Number(x.miktar) || 0) * plIeHazir(e) / q) : 0; } }); return Math.min(Number(k.miktar) || 0, u); }
+// Hazır miktar aşağı yuvarlanır: adet gibi tam sayılı miktarlarda tam sayıya, metre / m² gibi ondalıklı miktarlarda 3 haneye
+// (önceden hepsi tam sayıya yuvarlanıyordu; 0,5 metrelik biten iş "0 hazır" görünüyordu)
+const spAsagi = (v, ref) => Number.isInteger(Number(ref) || 0) ? Math.floor(v + 1e-9) : Math.floor(v * 1000 + 1e-6) / 1000;
+const spHzr = k => spAsagi(spUretilen(k), k.miktar);
+function spUretilen(k) { let u = Number(k.stok) || 0; (k.ie || []).forEach(x => { const e = spIeOf(x.id); if (!e) return; if (e.durum === "bitti") u += Number(x.miktar) || 0; else if (e.durum !== "iptal") { const q = Number(e.miktar) || 0; u += q ? spAsagi((Number(x.miktar) || 0) * plIeHazir(e) / q, x.miktar) : 0; } }); return Math.min(Number(k.miktar) || 0, u); }
 function spDurum(s) {
   if (["taslak", "iptal", "kapandi"].includes(s.durum)) return s.durum;
   const K = s.kalemler || [], all = K.length && K.every(k => spSevkKalan(k) <= 0);
@@ -7667,7 +7671,7 @@ function spSevkView(v) {
   const A = SP.list.filter(s => spAcik(s) && s.durum !== "taslak" && (s.kalemler || []).some(k => spSevkKalan(k) > 0)).sort((a, b) => String(a.verilenTermin || "9").localeCompare(String(b.verilenTermin || "9")));
   const son = []; SP.list.forEach(s => (s.sevkiyatlar || []).forEach(x => son.push({ s, x }))); son.sort((a, b) => (b.x.at || 0) - (a.x.at || 0));
   v.innerHTML = `<div class="plgrid"><section class="plcard"><h3 class="sec-t">Sevk bekleyen siparişler <small>${A.length}</small></h3>
-    ${A.length ? A.map(s => { const K = (s.kalemler || []).filter(k => spSevkKalan(k) > 0), hazir = K.reduce((a, k) => a + Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0)), 0);
+    ${A.length ? A.map(s => { const K = (s.kalemler || []).filter(k => spSevkKalan(k) > 0), hazir = K.reduce((a, k) => a + Math.max(0, spHzr(k) - (Number(k.sevk) || 0)), 0);
       return `<div class="nowr" data-spid="${esc(s.id)}" role="button" tabindex="0"><span class="lk num">${esc(s.no)}</span><div><b>${s.cariAd ? esc(s.cariAd) : '<span class="late">Müşteri seçilmedi</span>'}</b><div class="note">${esc((s.proje && s.proje.ad) || "")} · ${K.length} kalem bekliyor${hazir ? ` · <b>${nf(hazir)} adet hazır</b>` : ""}</div></div><span class="num ${spRisk(s) ? "late" : "note"}">${s.verilenTermin ? fmtS(s.verilenTermin) : "—"}</span></div>`; }).join("") : '<p class="note">Sevk bekleyen sipariş yok.</p>'}</section>
     <section class="plcard"><h3 class="sec-t">Son sevkiyatlar <small>${son.length}</small></h3>
     ${son.length ? son.slice(0, 15).map(({ s, x }) => `<div class="nowr" data-spid="${esc(s.id)}" role="button" tabindex="0"><span class="lk num">${fmtS(x.tarih)}</span><div><b>${esc(s.no)} · ${esc(s.cariAd || "")}</b><div class="note">${(x.satir || []).reduce((a, y) => a + (Number(y.miktar) || 0), 0)} adet${x.irsaliye ? " · irsaliye " + esc(x.irsaliye) : ""}${x.arac ? " · " + esc(x.arac) : ""}</div></div><span class="note">${esc(x.by || "")}</span></div>`).join("") : '<p class="note">Henüz sevkiyat yok.</p>'}</section></div>`;
@@ -8142,7 +8146,7 @@ function spOpenSevk(id, g0) {
       <div class="field full"><label for="svNot">Sevk notu <span class="note" style="font-weight:400">(isteğe bağlı · sevk belgesinde de yazar)</span></label><textarea id="svNot" rows="2" maxlength="500" placeholder="Örn. Kalan 3 adet gelecek hafta gönderilecek, şantiye girişinde forklift var…"></textarea></div></div>
       ${GR.length > 2 ? `<div class="svflt" role="radiogroup" aria-label="Kalem grubu"><span class="note">Göster:</span>${GR.map(([v, l, n]) => `<label class="chk"><input type="radio" name="svGrp" value="${v}"${v === (GR.some(x => x[0] === g0) ? g0 : "") ? " checked" : ""}> ${l} <small class="note">(${n})</small></label>`).join("")}</div>` : ""}
       <div class="kled sev" role="table"><div class="khead" role="row"><div>Kalem</div><div>Sipariş</div><div>Hazır</div><div>Kalan</div><div>Sevk</div></div>
-        ${K.map(x0 => { const { k, i } = x0; const hazir = Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0)); return `<div class="krow" role="row" data-grp="${x0.g}"><div class="ska">${k.kod ? `<span class="num skk">${esc(k.kod)}</span> ` : ""}<b>${esc(adMetraj(k.ad, k))}</b><div class="note">${k.renk ? spSw(k.renk) + " " + esc(spRenkAd(k.renk)) : ""}${k.mahal ? " · " + esc(k.mahal) : ""}</div></div><div class="num">${nf(k.miktar)}</div><div class="num">${nf(hazir)}</div><div class="num">${nf(spSevkKalan(k))}</div><div><input class="kin num" id="svQ${i}" type="number" min="0" step="any" value="${Math.min(spSevkKalan(k), hazir)}"></div></div>`; }).join("")}</div>
+        ${K.map(x0 => { const { k, i } = x0; const hazir = Math.max(0, spHzr(k) - (Number(k.sevk) || 0)); return `<div class="krow" role="row" data-grp="${x0.g}"><div class="ska">${k.kod ? `<span class="num skk">${esc(k.kod)}</span> ` : ""}<b>${esc(adMetraj(k.ad, k))}</b><div class="note">${k.renk ? spSw(k.renk) + " " + esc(spRenkAd(k.renk)) : ""}${k.mahal ? " · " + esc(k.mahal) : ""}</div></div><div class="num">${nf(k.miktar)}</div><div class="num">${nf(hazir)}</div><div class="num">${nf(spSevkKalan(k))}</div><div><input class="kin num" id="svQ${i}" type="number" min="0" step="any" value="${Math.min(spSevkKalan(k), hazir)}"></div></div>`; }).join("")}</div>
       <p class="note" style="margin:0">"Hazır" = stoktan ayrılan + biten iş emirleri (devam edenlerde ilerleme oranı). Stoktan karşılanan miktar sevk edilince stoktan çıkış hareketi yazılır.</p></div>
     <div class="df"><span></span><div class="r"><button class="btn ghost" id="svC" type="button">Vazgeç</button><button class="btn" id="svS" type="button">Sevkiyatı kaydet</button></div></div></aside>`;
   const back = () => closeDrawer(); $("#scrim").onclick = back; $("#svX").onclick = back; $("#svC").onclick = back;
@@ -8152,7 +8156,7 @@ function spOpenSevk(id, g0) {
   $("#svS").onclick = async () => {
     const S = K.map(({ k, i }) => ({ k: k.k, miktar: Math.min(spSevkKalan(k), Math.max(0, Number(($("#svQ" + i) || {}).value) || 0)) })).filter(x => x.miktar > 0);
     if (!S.length) { toast("Sevk miktarı girin"); return; }
-    const fazla = S.filter(x => { const k = s.kalemler.find(y => y.k === x.k); return x.miktar > Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0)); });
+    const fazla = S.filter(x => { const k = s.kalemler.find(y => y.k === x.k); return x.miktar > Math.max(0, spHzr(k) - (Number(k.sevk) || 0)); });
     if (fazla.length && !(await spEmin("Hazır olmayan miktar", `<p>${fazla.length} kalemde sevk miktarı, üretimi biten ya da stoktan ayrılan miktardan fazla. İş emri henüz bitmemiş olabilir. Yine de sevk edilsin mi?</p>`, "Evet, sevk et"))) return;
     const b = $("#svS"); b.disabled = true; const now = Date.now(), tar = $("#svTar").value || TODAY, irs = $("#svIrs").value.trim();
     try {
@@ -8209,7 +8213,7 @@ async function spPdf(s, mod, o = {}) {
   const wrap = (t, mw) => { const out = []; String(t || "").split("\n").forEach(par => { let line = ""; par.split(/\s+/).filter(Boolean).forEach(w => { const tt = line ? line + " " + w : w; if (x.measureText(tt).width <= mw) { line = tt; return; } if (line) out.push(line); line = w; }); out.push(line); }); return out.length ? out : [""]; };
   const HZ = mod === "hazirlik";   // sevk hazırlık listesi: sevk bekleyen kalemler, her satırda işaret kutusu
   const title = mod === "teyit" ? "SİPARİŞ TEYİT FORMU" : HZ ? "SEVK HAZIRLIK LİSTESİ" + (o.grup ? " · " + ((SV_GRUP.find(g => g[0] === o.grup) || [])[1] || "").toLocaleUpperCase("tr") : "") : "SEVK / PAKETLEME LİSTESİ";
-  const hzRows = HZ ? (s.kalemler || []).filter(k => spSevkKalan(k) > 0 && (!o.grup || svGrup(k) === o.grup)).map(k => { const sv = Number(k.sevk) || 0, kal = spSevkKalan(k); return { ...k, _sv: sv, _kal: kal, _hz: Math.min(kal, Math.max(0, Math.floor(spUretilen(k)) - sv)) }; }) : [];
+  const hzRows = HZ ? (s.kalemler || []).filter(k => spSevkKalan(k) > 0 && (!o.grup || svGrup(k) === o.grup)).map(k => { const sv = Number(k.sevk) || 0, kal = spSevkKalan(k); return { ...k, _sv: sv, _kal: kal, _hz: Math.min(kal, Math.max(0, spHzr(k) - sv)) }; }) : [];
   const newPage = () => { cv = document.createElement("canvas"); cv.width = W; cv.height = H; x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H); x.textBaseline = "top"; pages.push(cv); Y = M;
     if (logo) { const lh = 58, lw = logo.naturalWidth * lh / logo.naturalHeight; x.fillStyle = "#000"; x.fillRect(M, Y, lw + 20, lh + 16); x.drawImage(logo, M + 10, Y + 8, lw, lh); }
     x.textAlign = "right"; font(700, 30, F.d); x.fillStyle = C.ink; x.fillText(title, W - M, Y); font(600, 24, F.m); x.fillStyle = C.brand; x.fillText(s.no + (s.rev ? " · Rev. " + s.rev : ""), W - M, Y + 42); font(400, 18); x.fillStyle = C.ink2; x.fillText("Tarih: " + fmtS(mod === "sevk" ? o.sevk.tarih : TODAY), W - M, Y + 74); x.textAlign = "left";
@@ -9034,14 +9038,14 @@ const SV = { view: "bekleyen", F: { q: "" }, B: { d: "", t: "", c: "", q: "", g:
 // sevk bekleyen siparişin durumu: tamamı hazır / kısmen hazır / üretimde / planlanmadı
 function svDurum(s, g) {
   const K = (s.kalemler || []).filter(k => spSevkKalan(k) > 0 && (!g || svGrup(k) === g)); let kal = 0, hz = 0, plan = false;
-  K.forEach(k => { const q = spSevkKalan(k); kal += q; hz += Math.min(q, Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0))); if (spPlanli(k) > (Number(k.sevk) || 0) || (k.ie || []).length) plan = true; });
+  K.forEach(k => { const q = spSevkKalan(k); kal += q; hz += Math.min(q, Math.max(0, spHzr(k) - (Number(k.sevk) || 0))); if (spPlanli(k) > (Number(k.sevk) || 0) || (k.ie || []).length) plan = true; });
   return { K, kal, hz, d: kal > 0 && hz >= kal ? "hazir" : hz > 0 ? "kismi" : plan ? "uretimde" : "plansiz" };
 }
 const SV_DUR = { hazir: ["Üretimi tamamlanan (tamamı hazır)", "var(--k-fabrikada)", "Tamamı hazır"], kismi: ["Kısmen hazır", "#0ea5e9", "Kısmen hazır"], uretimde: ["Üretimde", "var(--brand)", "Üretimde"], plansiz: ["Planlanmadı / iş emri yok", "var(--ink-3)", "Planlanmadı"] };
 const svCan = () => can("sv.sevk");
 function svTile(m) {
   const B = SP.list.filter(s => s.durum !== "taslak" && spAcik(s) && (s.kalemler || []).some(k => spSevkKalan(k) > 0));
-  const hazir = B.reduce((a, s) => a + (s.kalemler || []).reduce((b, k) => b + Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0)), 0), 0);
+  const hazir = B.reduce((a, s) => a + (s.kalemler || []).reduce((b, k) => b + Math.max(0, spHzr(k) - (Number(k.sevk) || 0)), 0), 0);
   const bugun = SP.list.reduce((a, s) => a + (s.sevkiyatlar || []).filter(x => x.tarih === TODAY).length, 0), gec = B.filter(s => s.verilenTermin && s.verilenTermin < TODAY).length;
   return `<a class="tile on" href="#${m.id}" aria-label="${esc(m.name)} modülünü aç">
       <svg class="wave" viewBox="0 0 180 120" aria-hidden="true"><path d="M0 70 C40 40 80 100 180 50 L180 120 L0 120Z" fill="#fff"/></svg>
@@ -9054,7 +9058,7 @@ function svAll() { const L = []; SP.list.forEach(s => (s.sevkiyatlar || []).forE
 function renderSV() {
   if (!ME || $("#modSV").hidden) return;
   const B = SP.list.filter(s => s.durum !== "taslak" && spAcik(s) && (s.kalemler || []).some(k => spSevkKalan(k) > 0)), A = svAll(), wk = weekRange();
-  const hazir = B.reduce((a, s) => a + (s.kalemler || []).reduce((b, k) => b + Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0)), 0), 0);
+  const hazir = B.reduce((a, s) => a + (s.kalemler || []).reduce((b, k) => b + Math.max(0, spHzr(k) - (Number(k.sevk) || 0)), 0), 0);
   const hafta = A.filter(r => dnum(r.x.tarih) >= wk[0] && dnum(r.x.tarih) <= wk[1]), gond = A.filter(r => !(r.x.gonderim || []).length && dnum(r.x.tarih) >= dnum(TODAY) - 30);
   $("#svKpis").innerHTML = [["Sevk bekleyen sipariş", B.length, `${B.filter(s => s.verilenTermin && s.verilenTermin < TODAY).length} tanesinin termini geçti`, B.some(s => s.verilenTermin && s.verilenTermin < TODAY) ? "bad" : ""],
     ["Sevke hazır", nf(hazir), "Üretimi biten ya da stoktan ayrılan adet", ""], ["Bu hafta sevkiyat", hafta.length, `${hafta.reduce((a, r) => a + (r.x.satir || []).reduce((b, y) => b + (Number(y.miktar) || 0), 0), 0)} adet`, ""],
@@ -10342,7 +10346,7 @@ function mhSevkBekleyen(spId) {
     else if (!ies.length && !(Number(k.stok) || 0)) { dur = "Üretim başlamadı"; renk = "var(--k-izinsiz)"; not = s.durum === "taslak" ? "Sipariş taslakta" : "Planlama havuzunda, iş emri açılmadı"; }
     else if (!plOk) { dur = "İş emri açıldı"; renk = "var(--brand)"; not = ies.map(({ x }) => esc(x.no)).join(", "); }
     else {
-      const u = Math.floor(spUretilen(k)), hazir = Math.max(0, u - sevk), uret = ies.some(({ e }) => e && e.durum === "uretim"), tumBitti = ies.length && ies.every(({ e }) => e && e.durum === "bitti");
+      const u = spHzr(k), hazir = Math.max(0, u - sevk), uret = ies.some(({ e }) => e && e.durum === "uretim"), tumBitti = ies.length && ies.every(({ e }) => e && e.durum === "bitti");
       if (hazir >= kalan) { dur = "Üretildi, sevk bekliyor"; renk = "var(--k-fabrikada)"; not = `${nf(hazir)} ${esc(k.birim || "adet")} hazır`; }
       else if (uret || hazir > 0) { dur = "Yarım kaldı / üretimde"; renk = "var(--k-gec)"; not = `${nf(u)} / ${nf(k.miktar)} üretildi`; }
       else if (tumBitti) { dur = "Üretildi, sevk bekliyor"; renk = "var(--k-fabrikada)"; }
