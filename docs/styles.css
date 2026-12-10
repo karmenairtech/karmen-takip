@@ -1892,3 +1892,5 @@ html.mescihaz,html.mescihaz body{overscroll-behavior-y:contain}
 .mhgf{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .svflt{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:4px 0 10px}
 .kled.sev .krow[hidden]{display:none}
+.svgseg{margin:0 0 12px;flex-wrap:wrap}
+.svgseg small{opacity:.7;margin-left:4px}
