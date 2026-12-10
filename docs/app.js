@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "127"; TSH.o.v = APP_V;
+const APP_V = "128"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -8101,7 +8101,8 @@ function spOpen(id) {
 /* --- sevkiyat --- */
 function spOpenSevk(id) {
   const s = SP.list.find(x => x.id === id); if (!s || !svCan()) return;
-  const K = (s.kalemler || []).map((k, i) => ({ k, i })).filter(x => spSevkKalan(x.k) > 0);
+  const K = (s.kalemler || []).map((k, i) => ({ k, i, g: kaTip({ kod: k.kod, ad: k.ad }) ? "kanal" : "menfez" })).filter(x => spSevkKalan(x.k) > 0);
+  const nK = K.filter(x => x.g === "kanal").length, nM = K.length - nK;
   spDrawerRefresh = null;
   $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div>
   <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="svT" style="width:min(860px,100%)">
@@ -8112,11 +8113,13 @@ function spOpenSevk(id) {
       <div class="field"><label for="svAr">Araç / nakliye</label><input id="svAr" list="svArL" maxlength="60" value="${esc((s.proje && s.proje.sevk) || "")}"><datalist id="svArL">${(DT.cfg.vehicles || []).map(vLabel).map(a => `<option value="${esc(a)}">`).join("")}</datalist></div>
       <div class="field"><label for="svTa">Teslim alan</label><input id="svTa" maxlength="80" value="${esc((s.proje && s.proje.yetkili) || "")}"></div>
       <div class="field full"><label for="svNot">Sevk notu <span class="note" style="font-weight:400">(isteğe bağlı · sevk belgesinde de yazar)</span></label><textarea id="svNot" rows="2" maxlength="500" placeholder="Örn. Kalan 3 adet gelecek hafta gönderilecek, şantiye girişinde forklift var…"></textarea></div></div>
+      ${nK && nM ? `<div class="svflt" role="radiogroup" aria-label="Kalem grubu"><span class="note">Göster:</span>${[["", "Tümü", K.length], ["kanal", "Kanallar", nK], ["menfez", "Menfezler", nM]].map(([v, l, n]) => `<label class="chk"><input type="radio" name="svGrp" value="${v}"${v ? "" : " checked"}> ${l} <small class="note">(${n})</small></label>`).join("")}</div>` : ""}
       <div class="kled sev" role="table"><div class="khead" role="row"><div>Kalem</div><div>Sipariş</div><div>Hazır</div><div>Kalan</div><div>Sevk</div></div>
-        ${K.map(({ k, i }) => { const hazir = Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0)); return `<div class="krow" role="row"><div class="ska">${k.kod ? `<span class="num skk">${esc(k.kod)}</span> ` : ""}<b>${esc(adMetraj(k.ad, k))}</b><div class="note">${k.renk ? spSw(k.renk) + " " + esc(spRenkAd(k.renk)) : ""}${k.mahal ? " · " + esc(k.mahal) : ""}</div></div><div class="num">${nf(k.miktar)}</div><div class="num">${nf(hazir)}</div><div class="num">${nf(spSevkKalan(k))}</div><div><input class="kin num" id="svQ${i}" type="number" min="0" step="any" value="${Math.min(spSevkKalan(k), hazir)}"></div></div>`; }).join("")}</div>
+        ${K.map(x0 => { const { k, i } = x0; const hazir = Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0)); return `<div class="krow" role="row" data-grp="${x0.g}"><div class="ska">${k.kod ? `<span class="num skk">${esc(k.kod)}</span> ` : ""}<b>${esc(adMetraj(k.ad, k))}</b><div class="note">${k.renk ? spSw(k.renk) + " " + esc(spRenkAd(k.renk)) : ""}${k.mahal ? " · " + esc(k.mahal) : ""}</div></div><div class="num">${nf(k.miktar)}</div><div class="num">${nf(hazir)}</div><div class="num">${nf(spSevkKalan(k))}</div><div><input class="kin num" id="svQ${i}" type="number" min="0" step="any" value="${Math.min(spSevkKalan(k), hazir)}"></div></div>`; }).join("")}</div>
       <p class="note" style="margin:0">"Hazır" = stoktan ayrılan + biten iş emirleri (devam edenlerde ilerleme oranı). Stoktan karşılanan miktar sevk edilince stoktan çıkış hareketi yazılır.</p></div>
     <div class="df"><span></span><div class="r"><button class="btn ghost" id="svC" type="button">Vazgeç</button><button class="btn" id="svS" type="button">Sevkiyatı kaydet</button></div></div></aside>`;
   const back = () => closeDrawer(); $("#scrim").onclick = back; $("#svX").onclick = back; $("#svC").onclick = back;
+  document.querySelectorAll('input[name="svGrp"]').forEach(r => r.onchange = () => { const v = r.value; document.querySelectorAll("#drawerHost .kled.sev .krow[data-grp]").forEach(x => { x.hidden = !!v && x.dataset.grp !== v; }); });
   $("#svS").onclick = async () => {
     const S = K.map(({ k, i }) => ({ k: k.k, miktar: Math.min(spSevkKalan(k), Math.max(0, Number(($("#svQ" + i) || {}).value) || 0)) })).filter(x => x.miktar > 0);
     if (!S.length) { toast("Sevk miktarı girin"); return; }
