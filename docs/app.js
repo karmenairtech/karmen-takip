@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "129"; TSH.o.v = APP_V;
+const APP_V = "130"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -8099,11 +8099,12 @@ function spOpen(id) {
 }
 
 /* --- sevkiyat --- */
-// Sevk formundaki grup filtresi: fan → menfez/damper → kanal ve fittings (klape, flexible dahil) → diğer her şey menfez grubunda
+// Sevk formundaki grup filtresi: fan → tel menfez, askı, kelepçe (kanal) → menfez/damper → kanal ve fittings (klape, flexible dahil) → diğer her şey menfez grubunda
 const SV_GRUP = [["kanal", "Kanallar"], ["menfez", "Menfezler"], ["fan", "Fanlar"]];
 function svGrup(k) {
   const T = String(k.ad || "").toLocaleUpperCase("tr");
   if (/(^|[^A-ZÇĞİÖŞÜ])FAN([^A-ZÇĞİÖŞÜ]|$)|FANI\b|ASPİRATÖR/.test(T)) return "fan";
+  if (/TEL\s*MENFEZ|ASKI|KELEPÇE/.test(T)) return "kanal";
   if (/MENFEZ|DAMPER|DİFÜZÖR|PANJUR|ANEMOSTAD|IZGARA|SLOT/.test(T)) return "menfez";
   if (/KANAL|DİRSEK|REDÜKSİYON|KLAPE|FLEX|FLEKS|KAREDEN\s*YUVARLA|ES\s*PARÇA|KAPAK|MANŞON|TE\s*PARÇA|ÇATAL/.test(T) || kaTip({ kod: k.kod, ad: k.ad })) return "kanal";
   return "menfez";
