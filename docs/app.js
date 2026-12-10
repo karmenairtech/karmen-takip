@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "128"; TSH.o.v = APP_V;
+const APP_V = "129"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -8099,10 +8099,19 @@ function spOpen(id) {
 }
 
 /* --- sevkiyat --- */
+// Sevk formundaki grup filtresi: fan → menfez/damper → kanal ve fittings (klape, flexible dahil) → diğer her şey menfez grubunda
+const SV_GRUP = [["kanal", "Kanallar"], ["menfez", "Menfezler"], ["fan", "Fanlar"]];
+function svGrup(k) {
+  const T = String(k.ad || "").toLocaleUpperCase("tr");
+  if (/(^|[^A-ZÇĞİÖŞÜ])FAN([^A-ZÇĞİÖŞÜ]|$)|FANI\b|ASPİRATÖR/.test(T)) return "fan";
+  if (/MENFEZ|DAMPER|DİFÜZÖR|PANJUR|ANEMOSTAD|IZGARA|SLOT/.test(T)) return "menfez";
+  if (/KANAL|DİRSEK|REDÜKSİYON|KLAPE|FLEX|FLEKS|KAREDEN\s*YUVARLA|ES\s*PARÇA|KAPAK|MANŞON|TE\s*PARÇA|ÇATAL/.test(T) || kaTip({ kod: k.kod, ad: k.ad })) return "kanal";
+  return "menfez";
+}
 function spOpenSevk(id) {
   const s = SP.list.find(x => x.id === id); if (!s || !svCan()) return;
-  const K = (s.kalemler || []).map((k, i) => ({ k, i, g: kaTip({ kod: k.kod, ad: k.ad }) ? "kanal" : "menfez" })).filter(x => spSevkKalan(x.k) > 0);
-  const nK = K.filter(x => x.g === "kanal").length, nM = K.length - nK;
+  const K = (s.kalemler || []).map((k, i) => ({ k, i, g: svGrup(k) })).filter(x => spSevkKalan(x.k) > 0);
+  const GR = [["", "Tümü", K.length], ...SV_GRUP.map(([v, l]) => [v, l, K.filter(x => x.g === v).length]).filter(x => x[2])];
   spDrawerRefresh = null;
   $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div>
   <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="svT" style="width:min(860px,100%)">
@@ -8113,7 +8122,7 @@ function spOpenSevk(id) {
       <div class="field"><label for="svAr">Araç / nakliye</label><input id="svAr" list="svArL" maxlength="60" value="${esc((s.proje && s.proje.sevk) || "")}"><datalist id="svArL">${(DT.cfg.vehicles || []).map(vLabel).map(a => `<option value="${esc(a)}">`).join("")}</datalist></div>
       <div class="field"><label for="svTa">Teslim alan</label><input id="svTa" maxlength="80" value="${esc((s.proje && s.proje.yetkili) || "")}"></div>
       <div class="field full"><label for="svNot">Sevk notu <span class="note" style="font-weight:400">(isteğe bağlı · sevk belgesinde de yazar)</span></label><textarea id="svNot" rows="2" maxlength="500" placeholder="Örn. Kalan 3 adet gelecek hafta gönderilecek, şantiye girişinde forklift var…"></textarea></div></div>
-      ${nK && nM ? `<div class="svflt" role="radiogroup" aria-label="Kalem grubu"><span class="note">Göster:</span>${[["", "Tümü", K.length], ["kanal", "Kanallar", nK], ["menfez", "Menfezler", nM]].map(([v, l, n]) => `<label class="chk"><input type="radio" name="svGrp" value="${v}"${v ? "" : " checked"}> ${l} <small class="note">(${n})</small></label>`).join("")}</div>` : ""}
+      ${GR.length > 2 ? `<div class="svflt" role="radiogroup" aria-label="Kalem grubu"><span class="note">Göster:</span>${GR.map(([v, l, n]) => `<label class="chk"><input type="radio" name="svGrp" value="${v}"${v ? "" : " checked"}> ${l} <small class="note">(${n})</small></label>`).join("")}</div>` : ""}
       <div class="kled sev" role="table"><div class="khead" role="row"><div>Kalem</div><div>Sipariş</div><div>Hazır</div><div>Kalan</div><div>Sevk</div></div>
         ${K.map(x0 => { const { k, i } = x0; const hazir = Math.max(0, Math.floor(spUretilen(k)) - (Number(k.sevk) || 0)); return `<div class="krow" role="row" data-grp="${x0.g}"><div class="ska">${k.kod ? `<span class="num skk">${esc(k.kod)}</span> ` : ""}<b>${esc(adMetraj(k.ad, k))}</b><div class="note">${k.renk ? spSw(k.renk) + " " + esc(spRenkAd(k.renk)) : ""}${k.mahal ? " · " + esc(k.mahal) : ""}</div></div><div class="num">${nf(k.miktar)}</div><div class="num">${nf(hazir)}</div><div class="num">${nf(spSevkKalan(k))}</div><div><input class="kin num" id="svQ${i}" type="number" min="0" step="any" value="${Math.min(spSevkKalan(k), hazir)}"></div></div>`; }).join("")}</div>
       <p class="note" style="margin:0">"Hazır" = stoktan ayrılan + biten iş emirleri (devam edenlerde ilerleme oranı). Stoktan karşılanan miktar sevk edilince stoktan çıkış hareketi yazılır.</p></div>
