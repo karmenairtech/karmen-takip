@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "135"; TSH.o.v = APP_V;
+const APP_V = "136"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -106,7 +106,7 @@ let ME = null;            // {uid,email,name,role}
 let unsubs = [];
 /* ================= Yetki modeli ================= */
 // Modül seviyesi: none (erişim yok) · view (gözlemci) · use (kullanıcı) · edit (düzenleyici). Sistem yöneticisi her şeyi yapar.
-const PERM_MODS = ["proje", "stok", "satinalma", "cari", "disis", "personel", "cv", "planlama", "siparis", "sevkiyat", "pano", "urun", "muhasebe"];
+const PERM_MODS = ["proje", "stok", "satinalma", "cari", "disis", "personel", "cv", "planlama", "siparis", "sevkiyat", "pano", "urun", "muhasebe", "katalog"];
 const PERM_LEVELS = [["none", "Erişim yok"], ["view", "Gözlemci"], ["use", "Kullanıcı"], ["edit", "Düzenleyici"]];
 const PERM_ACTS = {
   proje: [["p.task", "İş ekleme, düzenleme ve silme"], ["p.progress.all", "Tüm işlerin tamamlanma oranını güncelleme"], ["p.progress.own", "Sorumlusu olduğu işin oranını güncelleme"], ["p.feedback", "Günlük geri bildirim yazma"]],
@@ -150,7 +150,7 @@ function effPerms(e) {
 }
 const isAdmin = () => !!ME && ME.role === "admin";
 const can = a => !!ME && (ME.role === "admin" || !!(ME.acts && ME.acts[a]));
-const lvl = m => !ME ? "none" : ME.role === "admin" ? "edit" : ((ME.mods && ME.mods[m]) || (m === "urun" ? "view" : "none"));   // ürün tanıtımı varsayılan olarak herkese açık
+const lvl = m => !ME ? "none" : ME.role === "admin" ? "edit" : ((ME.mods && ME.mods[m]) || (m === "urun" || m === "katalog" ? "view" : "none"));   // ürün tanıtımı ve kataloglar varsayılan olarak herkese açık
 const canFeedback = () => can("p.feedback");
 const canProgress = t => can("p.progress.all") || (can("p.progress.own") && (t.owners || []).includes(ME.name));
 const isBoot = email => BOOT_ADMINS.map(lower).includes(lower(email));
@@ -1199,6 +1199,7 @@ const ICONS = {
   siparis: '<path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/><path d="M9 12h8M9 16h8"/>',
   pano: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M6 13l3-3 3 2 4-5"/>',
   muhasebe: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h8M9 17h6"/>',
+  katalog: '<path d="M4 4.5C6.5 3.5 9.5 3.5 12 5c2.5-1.5 5.5-1.5 8-.5v15c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 5v15"/>',
   urun: '<path d="M4 4h16v16H4z"/><path d="M4 15l4-4 4 4 3-3 5 5"/><circle cx="15.5" cy="8.5" r="1.6"/>',
   sevkiyat: '<path d="M1 5h13v11H1z"/><path d="M14 9h4.5l3.5 3.5V16h-8z"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/><path d="M4 9h6M4 12h4"/>',
   cari: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.4"/><path d="M5.5 17c.6-1.9 2-3 3.5-3s2.9 1.1 3.5 3"/><path d="M14.5 9.5h4M14.5 13h4"/>',
@@ -1218,6 +1219,7 @@ const MODULES = [
   { id: "siparis", name: "SİPARİŞ TAKİP MODÜLÜ", desc: "Teklifler, müşteri siparişleri, renk teyidi, termin ve planlama havuzu", active: true },
   { id: "sevkiyat", name: "SEVKİYAT MODÜLÜ", desc: "Sevke hazır ürünler, irsaliye, paketleme listesi ve müşteriye gönderim", active: true },
   { id: "muhasebe", name: "MUHASEBE MODÜLÜ", desc: "Sevk edilen bitmiş ürünler, fatura takibi ve FATURA KESİLMİŞTİR işlemi", active: true },
+  { id: "katalog", name: "KATALOGLAR", desc: "Ürün katalogları ve teknik föyler: görüntüle, indir, WhatsApp ile müşteriye gönder", active: true },
   { id: "urun", name: "ÜRÜN TANITIM", desc: "Ürünlerimiz, fotoğrafları, teknik çizimleri ve ölçü harfleri · personel eğitimi ve kendini dene testi", active: true },
   { id: "pano", name: "FABRİKA PANOSU", desc: "Smart TV için canlı fabrika ekranı: üretim, verimlilik, makineler, personel ve günün menüsü", active: true }
 ];
@@ -1257,6 +1259,7 @@ function route() {
   $("#modSV").hidden = r !== "sevkiyat";
   $("#modUT").hidden = r !== "urun";
   $("#modMH").hidden = r !== "muhasebe";
+  $("#modKG").hidden = r !== "katalog";
   $("#modPano").hidden = r !== "pano"; if (r !== "pano") document.body.classList.remove("panofs");
   $("#modYetki").hidden = r !== "yetki";
   $("#modKT").hidden = r !== "kullanici";
@@ -1277,6 +1280,7 @@ function route() {
   if (r === "pano") panoGir();
   if (r === "urun") renderUT();
   if (r === "muhasebe") renderMH();
+  if (r === "katalog") renderKG();
   if (r === "kullanici") renderKT();
   setTimeout(mesGeriKoru, 0);
   if (r === "yetki") { if (!YT.dirty) ytLoad(); renderYetki(); renderYtMes(); }
@@ -1304,6 +1308,7 @@ function renderHome() {
     if (m.id === "pano") return panoTile(m);
     if (m.id === "urun") return utTile(m);
     if (m.id === "muhasebe") return mhTile(m);
+    if (m.id === "katalog") return kgTile(m);
     if (m.active) return `<a class="tile on" href="#${m.id}" aria-label="${esc(m.name)} modülünü aç">
       <svg class="wave" viewBox="0 0 180 120" aria-hidden="true"><path d="M0 70 C40 40 80 100 180 50 L180 120 L0 120Z" fill="#fff"/></svg>
       <div class="t-top"><span class="ico">${svgIco(m.id)}</span><span class="st">${lvl(m.id) === "view" ? "GÖZLEMCİ" : "AKTİF"}</span></div>
@@ -2222,7 +2227,7 @@ function wireDisisToolbar() {
 wireDisisToolbar();
 
 /* ================= YETKİLENDİRME (yalnızca yönetici) ================= */
-const MOD_SHORT = { proje: "Proje Takip", stok: "Stok", satinalma: "Satınalma", cari: "Cari", cv: "CV Arşivi", sevkiyat: "Sevkiyat", pano: "Fabrika Panosu", urun: "Ürün Tanıtım", muhasebe: "Muhasebe", disis: "Dış İş", personel: "Personel", planlama: "Planlama", siparis: "Sipariş" };
+const MOD_SHORT = { proje: "Proje Takip", stok: "Stok", satinalma: "Satınalma", cari: "Cari", cv: "CV Arşivi", sevkiyat: "Sevkiyat", pano: "Fabrika Panosu", urun: "Ürün Tanıtım", katalog: "Kataloglar", muhasebe: "Muhasebe", disis: "Dış İş", personel: "Personel", planlama: "Planlama", siparis: "Sipariş" };
 const LV_SHORT = { none: "Yok", view: "Gözlemci", use: "Kullanıcı", edit: "Düzenleyici" };
 const YT = { rows: [], dirty: false, msg: "" };
 function yetkiTile() {
@@ -10119,6 +10124,55 @@ function startUT() {
   UT.unsub.push(onSnapshot(doc(fs, "urun_egitim", lower(ME.email)), s => { UT.eg = s.exists() ? s.data() : { ogrenilen: [] }; if (ROUTE === "urun") renderUT(); if (ROUTE === "home") renderHome(); }, () => { UT.eg = { ogrenilen: [] }; }));
 }
 const utOgr = () => new Set(((UT.eg || {}).ogrenilen) || []);
+/* ================= KATALOGLAR =================
+   Ürün katalogları ve teknik föyler docs/kataloglar/ klasöründe durur (herkese açık bağlantı: müşteriye gönderilebilir).
+   Yeni katalog: PDF + kapak görseli klasöre eklenir, aşağıdaki listeye bir satır yazılır. */
+const KATALOGLAR = [
+  { id: "panjur", ad: "Dış Hava Panjurları", alt: "Air Louvres · KM-LV serisi", tur: "Ürün kataloğu", dil: "TR · EN", sayfa: 7, yil: 2026,
+    dosya: "kataloglar/Kar-Men_Dis_Hava_Panjurlari_Urun_Katalogu_TR-EN.pdf", kapak: "kataloglar/panjur-kapak.jpg",
+    ozet: "KM-LV-A geniş kanatlı, KM-LV-B kavisli kanatlı, KM-LV-C kollu panjurlar · malzeme, yüzey işlem, aksesuarlar, ölçüler, efektif alan tabloları ve hızlı seçim tablosu",
+    etiket: ["Panjur", "Alüminyum", "Taze hava", "Egzoz"] },
+  { id: "igk", ad: "IGK Isı Geri Kazanım Cihazı", alt: "IGK 10 – IGK 50 · 1.000 – 6.000 m³/h", tur: "Teknik föy", dil: "TR", sayfa: 5, yil: 2026,
+    dosya: "kataloglar/Kar-Men_IGK_Isi_Geri_Kazanim_Cihazi_Teknik_Foy.pdf", kapak: "kataloglar/igk-kapak.jpg",
+    ozet: "Çapraz akışlı eşanjör, dış rotorlu motorlar · teknik özellikler, model bazında güç / devir / debi / ses, ölçü tablosu ve performans eğrileri",
+    etiket: ["Isı geri kazanım", "IGK", "Fan"] }
+];
+const KG = { q: "" };
+const kgUrl = k => new URL(k.dosya, location.href).href;
+const kgDosyaAd = k => k.dosya.split("/").pop();
+function kgTile(m) {
+  return `<a class="tile on" href="#${m.id}" aria-label="${esc(m.name)} modülünü aç">
+      <svg class="wave" viewBox="0 0 180 120" aria-hidden="true"><path d="M0 70 C40 40 80 100 180 50 L180 120 L0 120Z" fill="#fff"/></svg>
+      <div class="t-top"><span class="ico">${svgIco(m.id)}</span><span class="st">AKTİF</span></div>
+      <div><div class="nm">${esc(m.name)}</div><div class="ds">${esc(m.desc)}</div>
+        <div class="stats"><span>${KATALOGLAR.length} katalog</span><span>${KATALOGLAR.reduce((a, k) => a + (k.sayfa || 0), 0)} sayfa</span></div></div></a>`;
+}
+function renderKG() {
+  const v = $("#kgView"); if (!v) return;
+  const k0 = $("#kgKpis"); if (k0) k0.innerHTML = `<div class="kpi"><div class="k">Katalog / föy</div><div class="v">${KATALOGLAR.length}</div><div class="s">${esc([...new Set(KATALOGLAR.map(k => k.tur))].join(" · "))}</div></div>
+    <div class="kpi"><div class="k">Toplam sayfa</div><div class="v">${KATALOGLAR.reduce((a, k) => a + (k.sayfa || 0), 0)}</div><div class="s">PDF · A4</div></div>`;
+  const q = araFold(KG.q), L = KATALOGLAR.filter(k => !q || araFold([k.ad, k.alt, k.tur, k.ozet, ...(k.etiket || [])].join(" ")).includes(q));
+  v.innerHTML = `<div class="filters"><input type="search" class="f" id="kgQ" placeholder="Katalog ara: panjur, ısı geri kazanım…" value="${esc(KG.q)}" style="max-width:340px"><span class="sortinfo">${L.length} / ${KATALOGLAR.length} katalog</span></div>
+    <div class="kg-grid">${L.map(k => `<article class="kg-k">
+      <button type="button" class="kg-kap" data-kga="${esc(k.id)}" aria-label="${esc(k.ad)} kataloğunu aç"><img src="${esc(k.kapak)}" alt="${esc(k.ad)} kapak" loading="lazy"></button>
+      <div class="kg-b"><div class="kg-tur">${esc(k.tur)} · ${esc(k.dil)} · ${k.sayfa} sayfa · ${k.yil}</div><h3>${esc(k.ad)}</h3><div class="note">${esc(k.alt)}</div>
+        <p class="kg-oz">${esc(k.ozet)}</p>
+        <div class="kg-et">${(k.etiket || []).map(e => `<span>${esc(e)}</span>`).join("")}</div>
+        <div class="kg-btn"><button type="button" class="btn sm" data-kga="${esc(k.id)}">Aç</button><a class="btn ghost sm" href="${esc(k.dosya)}" download="${esc(kgDosyaAd(k))}">İndir</a>
+          <button type="button" class="btn ghost sm" data-kgw="${esc(k.id)}">WhatsApp</button><button type="button" class="btn ghost sm" data-kgp="${esc(k.id)}">Paylaş</button><button type="button" class="btn ghost sm" data-kgl="${esc(k.id)}">Bağlantıyı kopyala</button></div></div></article>`).join("") || '<div class="empty"><h3>Katalog bulunamadı</h3><p>Aramayı değiştirin.</p></div>'}</div>
+    <p class="note" style="margin-top:14px">Bağlantılar herkese açıktır: müşteriye WhatsApp ya da e-postayla gönderilebilir, açmak için programa giriş gerekmez.</p>`;
+  const KB = id => KATALOGLAR.find(k => k.id === id);
+  { const qi = $("#kgQ"); qi.oninput = () => { KG.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { renderKG(); const n = $("#kgQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); }; }
+  v.querySelectorAll("[data-kga]").forEach(b => b.onclick = () => { const k = KB(b.dataset.kga); if (k) window.open(k.dosya, "_blank", "noopener"); });
+  v.querySelectorAll("[data-kgw]").forEach(b => b.onclick = () => { const k = KB(b.dataset.kgw); if (!k) return; window.open("https://wa.me/?text=" + encodeURIComponent(`Kar-Men ${k.ad} ${k.tur.toLocaleLowerCase("tr")}: ${kgUrl(k)}`), "_blank", "noopener"); });
+  v.querySelectorAll("[data-kgl]").forEach(b => b.onclick = async () => { const k = KB(b.dataset.kgl); if (!k) return; try { await navigator.clipboard.writeText(kgUrl(k)); toast("Bağlantı kopyalandı"); } catch (e) { prompt("Bağlantı", kgUrl(k)); } });
+  v.querySelectorAll("[data-kgp]").forEach(b => b.onclick = async () => { const k = KB(b.dataset.kgp); if (!k) return;
+    try { const r = await fetch(k.dosya), bl = await r.blob(), f = new File([bl], kgDosyaAd(k), { type: "application/pdf" });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: "Kar-Men " + k.ad }); return; }
+      if (navigator.share) { await navigator.share({ title: "Kar-Men " + k.ad, url: kgUrl(k) }); return; }
+      await navigator.clipboard.writeText(kgUrl(k)); toast("Paylaşım bu cihazda yok; bağlantı kopyalandı");
+    } catch (e) { if (e && e.name !== "AbortError") toast("Paylaşılamadı: " + (e.message || e)); } });
+}
 function utTile(m) {
   const L = utList(), o = utOgr(), n = L.filter(u => o.has(u.id)).length, q = (UT.eg || {}).quiz;
   const p = L.length ? Math.round(n / L.length * 100) : 0;
