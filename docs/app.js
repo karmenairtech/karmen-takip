@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "137"; TSH.o.v = APP_V;
+const APP_V = "138"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -539,7 +539,10 @@ function render() {
   renderHome();
   const pm = MODULES.find(m => m.id === ROUTE && !m.active); if (pm) renderPh(pm);
   renderKpis(); tick();
-  $("#vList").setAttribute("aria-pressed", VIEW === "list"); $("#vTl").setAttribute("aria-pressed", VIEW === "tl");
+  $("#vList").setAttribute("aria-pressed", VIEW === "list"); $("#vTl").setAttribute("aria-pressed", VIEW === "tl"); $("#vPr").setAttribute("aria-pressed", VIEW === "pr");
+  $("#vPr").hidden = prLvl() === "none"; if (VIEW === "pr" && prLvl() === "none") VIEW = "list";
+  { const pj = document.querySelector('[aria-label="İş durumu"]'); if (pj) pj.hidden = VIEW === "pr"; $("#sortInfo").hidden = VIEW === "pr"; $("#addBtn").style.display = VIEW === "pr" ? "none" : ""; if (VIEW === "pr") $("#clearF").hidden = true; }
+  if (VIEW === "pr") { renderPR(); return; }
   { const T = state.tasks, nb = T.filter(t => info(t).p >= 100).length;
     document.querySelectorAll("[data-pjd]").forEach(b => { b.setAttribute("aria-pressed", PJ_DURUM === b.dataset.pjd); const n = b.dataset.pjd === "acik" ? T.length - nb : b.dataset.pjd === "bitti" ? nb : T.length; const sm = b.querySelector("small"); if (sm) sm.textContent = n; }); }
   const v = $("#view");
@@ -1225,7 +1228,6 @@ const MODULES = [
   { id: "siparis", name: "SİPARİŞ TAKİP MODÜLÜ", desc: "Teklifler, müşteri siparişleri, renk teyidi, termin ve planlama havuzu", active: true },
   { id: "sevkiyat", name: "SEVKİYAT MODÜLÜ", desc: "Sevke hazır ürünler, irsaliye, paketleme listesi ve müşteriye gönderim", active: true },
   { id: "muhasebe", name: "MUHASEBE MODÜLÜ", desc: "Sevk edilen bitmiş ürünler, fatura takibi ve FATURA KESİLMİŞTİR işlemi", active: true },
-  { id: "problem", name: "PROBLEMLER", desc: "Üretim problemleri ve çözüm ekipleri: DÖF formu, A3 şeması, balık kılçığı, 5 Neden analizi", active: true },
   { id: "katalog", name: "KATALOGLAR", desc: "Ürün katalogları ve teknik föyler: görüntüle, indir, WhatsApp ile müşteriye gönder", active: true },
   { id: "urun", name: "ÜRÜN TANITIM", desc: "Ürünlerimiz, fotoğrafları, teknik çizimleri ve ölçü harfleri · personel eğitimi ve kendini dene testi", active: true },
   { id: "pano", name: "FABRİKA PANOSU", desc: "Smart TV için canlı fabrika ekranı: üretim, verimlilik, makineler, personel ve günün menüsü", active: true }
@@ -1241,6 +1243,7 @@ function mesGeriKoru() {
 addEventListener("popstate", () => { setTimeout(() => { const md = typeof mesMyDev === "function" ? mesMyDev() : null; if (md && ROUTE === "planlama" && !(history.state && history.state.mesK)) { try { history.pushState({ mesK: 1 }, "", location.hash || "#planlama"); } catch (e) {} } }, 0); });
 function route() {
   let r = (location.hash || "").replace(/^#/, "") || "home";
+  if (r === "problem") { r = "proje"; VIEW = "pr"; try { history.replaceState(null, "", "#proje"); } catch (e) {} }
   if ((r === "yetki" || r === "kullanici") && !isAdmin()) { r = "home"; try { history.replaceState(null, "", "#home"); } catch (e) {} }
   if (r !== "home" && r !== "yetki" && r !== "kullanici" && !MODULES.some(m => m.id === r)) r = "home";
   const mdev = typeof mesMyDev === "function" ? mesMyDev() : null, mkil = !!(mdev && mdev.kilit === "tam");
@@ -1267,7 +1270,6 @@ function route() {
   $("#modUT").hidden = r !== "urun";
   $("#modMH").hidden = r !== "muhasebe";
   $("#modKG").hidden = r !== "katalog";
-  $("#modPR").hidden = r !== "problem";
   $("#modPano").hidden = r !== "pano"; if (r !== "pano") document.body.classList.remove("panofs");
   $("#modYetki").hidden = r !== "yetki";
   $("#modKT").hidden = r !== "kullanici";
@@ -1289,7 +1291,6 @@ function route() {
   if (r === "urun") renderUT();
   if (r === "muhasebe") renderMH();
   if (r === "katalog") renderKG();
-  if (r === "problem") renderPR();
   if (r === "kullanici") renderKT();
   setTimeout(mesGeriKoru, 0);
   if (r === "yetki") { if (!YT.dirty) ytLoad(); renderYetki(); renderYtMes(); }
@@ -1318,7 +1319,6 @@ function renderHome() {
     if (m.id === "urun") return utTile(m);
     if (m.id === "muhasebe") return mhTile(m);
     if (m.id === "katalog") return kgTile(m);
-    if (m.id === "problem") return prTile(m);
     if (m.active) return `<a class="tile on" href="#${m.id}" aria-label="${esc(m.name)} modülünü aç">
       <svg class="wave" viewBox="0 0 180 120" aria-hidden="true"><path d="M0 70 C40 40 80 100 180 50 L180 120 L0 120Z" fill="#fff"/></svg>
       <div class="t-top"><span class="ico">${svgIco(m.id)}</span><span class="st">${lvl(m.id) === "view" ? "GÖZLEMCİ" : "AKTİF"}</span></div>
@@ -2388,6 +2388,7 @@ const setView = v => { VIEW = v; try { localStorage.setItem("karmen-view", VIEW)
 on("#addBtn", () => openDrawer(null));
 on("#vList", () => setView("list"));
 on("#vTl", () => setView("tl"));
+on("#vPr", () => setView("pr"));
 document.querySelectorAll("[data-pjd]").forEach(b => b.onclick = () => { PJ_DURUM = b.dataset.pjd; render(); });
 on("#clearF", () => { for (const k in F) F[k] = ""; render(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && msgOpen()) markReadSoon(); });
@@ -10206,8 +10207,8 @@ const prGun = p => Math.max(0, Math.round(((p.durum === "kapali" && p.kapanis ? 
 function prWatch() {
   if (PR.unsub || !ME || prLvl() === "none") return;
   PR.unsub = onSnapshot(collection(fs, "problem"), s => { PR.L = s.docs.map(d => ({ id: d.id, ...d.data() })); PR.hazir = true; PR.hata = "";
-    if (ROUTE === "problem") renderPR(); else renderHome(); if (PR.acik && PR.acik.yenile) PR.acik.yenile(); },
-    e => { PR.hata = e.code || e.message; PR.hazir = true; PR.unsub = null; if (ROUTE === "problem") renderPR(); });
+    if (ROUTE === "proje" && VIEW === "pr") renderPR(); if (PR.acik && PR.acik.yenile) PR.acik.yenile(); },
+    e => { PR.hata = e.code || e.message; PR.hazir = true; PR.unsub = null; if (ROUTE === "proje" && VIEW === "pr") renderPR(); });
   dataUnsubs.push(() => { if (PR.unsub) { PR.unsub(); PR.unsub = null; } });
 }
 function prTile(m) {
@@ -10221,21 +10222,21 @@ function prTile(m) {
 }
 function renderPR() {
   prWatch();
-  const v = $("#prView"); if (!v) return;
+  const v = $("#view"); if (!v || ROUTE !== "proje" || VIEW !== "pr") return;
   const L = PR.L, A = L.filter(p => p.durum !== "kapali"), ay = TODAY.slice(0, 7);
   const K = L.filter(p => p.durum === "kapali" && p.kapanis), ort = K.length ? Math.round(K.reduce((a, p) => a + prGun(p), 0) / K.length) : null;
-  $("#prKpis").innerHTML = [["Açık problem", A.length, `${A.filter(p => p.durum === "aksiyon").length} aksiyonda · ${A.filter(p => p.durum === "dogrulama").length} doğrulamada`, ""],
+  const kpiH = [["Açık problem", A.length, `${A.filter(p => p.durum === "aksiyon").length} aksiyonda · ${A.filter(p => p.durum === "dogrulama").length} doğrulamada`, ""],
     ["Yüksek / kritik", A.filter(p => p.oncelik === "kritik" || p.oncelik === "yuksek").length, `${A.filter(p => p.oncelik === "kritik").length} kritik`, A.some(p => p.oncelik === "kritik") ? "bad" : ""],
     ["Geciken", A.filter(prGec).length, "hedef tarihi geçti", A.some(prGec) ? "bad" : ""],
     ["Bu ay kapanan", K.filter(p => new Date(p.kapanis + 3 * 3600e3).toISOString().slice(0, 7) === ay).length, `toplam ${K.length} kapandı`, "ok"],
     ["Ortalama çözüm", ort == null ? "—" : ort + " gün", "açılıştan kapanışa", ""]]
-    .map(([k, x, s, cl]) => `<div class="kpi"><div class="k">${k}</div><div class="v ${cl}">${esc(x)}</div><div class="s">${esc(s)}</div></div>`).join("");
+    .map(([k, x, s, cl]) => `<div class="pr-kpi"><div class="k">${k}</div><div class="v ${cl}">${esc(x)}</div><div class="s">${esc(s)}</div></div>`).join("");
   const q = araFold(PR.q);
   const R = L.filter(p => (PR.f === "tum" || (PR.f === "acik" ? p.durum !== "kapali" : p.durum === "kapali")) && (!PR.alan || p.alan === PR.alan) && (!PR.ben || prBenim(p))
     && (!q || araFold([p.no, p.baslik, p.tanim, p.yer, p.sorumlu, ...(p.ekip || [])].join(" ")).includes(q)))
     .sort((a, b) => (a.durum === "kapali") - (b.durum === "kapali") || PR_ONC.findIndex(x => x[0] === b.oncelik) - PR_ONC.findIndex(x => x[0] === a.oncelik) || (b.at || 0) - (a.at || 0));
   const say = f => L.filter(p => f === "tum" || (f === "acik" ? p.durum !== "kapali" : p.durum === "kapali")).length;
-  v.innerHTML = `<div class="toolbar"><div class="tleft"><div class="seg" role="group" aria-label="Problem durumu">${[["acik", "Açık problemler"], ["kapali", "Kapananlar"], ["tum", "Tümü"]].map(([k, l]) => `<button type="button" data-prf="${k}" aria-pressed="${PR.f === k}">${l} <small>${say(k)}</small></button>`).join("")}</div></div>
+  v.innerHTML = `<div class="pr-kpis">${kpiH}</div><div class="toolbar"><div class="tleft"><div class="seg" role="group" aria-label="Problem durumu">${[["acik", "Açık problemler"], ["kapali", "Kapananlar"], ["tum", "Tümü"]].map(([k, l]) => `<button type="button" data-prf="${k}" aria-pressed="${PR.f === k}">${l} <small>${say(k)}</small></button>`).join("")}</div></div>
       <div class="filters">${["use", "edit"].includes(prLvl()) ? '<button class="btn" type="button" id="prYeni">+ Problem aç</button>' : ""}</div></div>
     <div class="filters" style="justify-content:flex-start;margin:0 0 12px"><input type="search" class="f" id="prQ" placeholder="Ara: başlık, no, yer, kişi…" value="${esc(PR.q)}" style="max-width:300px">
       <select class="f" id="prAlan" style="max-width:200px">${opt("", "Tüm alanlar", PR.alan)}${PR_ALAN.map(a => opt(a, a, PR.alan)).join("")}</select>

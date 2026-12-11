@@ -6,7 +6,7 @@
 <title>Kar-Men Proje Takip</title>
 <meta name="description" content="KARMEN MRP-ERP Dönüşüm Projesi iş takip ekranı">
 <meta name="theme-color" content="#0d1118">
-<meta name="app-version" content="137">
+<meta name="app-version" content="138">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Kar-Men Takip">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="styles.css?v=137">
+<link rel="stylesheet" href="styles.css?v=138">
 </head>
 <body>
 <div class="offline" id="offline" hidden>Bağlantı yok · değişiklikler bağlantı gelince kaydedilecek</div>
@@ -124,6 +124,7 @@
       <div class="seg" role="group" aria-label="Görünüm">
         <button id="vList" aria-pressed="true">Liste</button>
         <button id="vTl" aria-pressed="false">Zaman çizelgesi</button>
+        <button id="vPr" aria-pressed="false">Problemler</button>
       </div>
       <div class="seg" role="group" aria-label="İş durumu">
         <button type="button" data-pjd="acik" aria-pressed="true">Açık işler <small></small></button>
@@ -428,24 +429,6 @@
   <section id="svView"></section>
 </main>
 </div>
-<div id="modPR" data-route="problem" hidden>
-<header class="band">
-  <div class="wrap">
-    <div class="top">
-      <div>
-        <div class="eyebrow">PROBLEMLER</div>
-        <h1>Üretim problemleri ve çözüm ekipleri</h1>
-      </div>
-      <div class="dateblock" aria-label="Bugünün tarihi">
-        <div class="dnum num js-dday">—</div>
-        <div class="dmeta"><div class="dwd js-dwd">—</div><div class="dmy js-dmy">—</div><div class="dclk num js-dclk">—</div></div>
-      </div>
-    </div>
-    <div class="kpis" id="prKpis"></div>
-  </div>
-</header>
-<main class="wrap"><div id="prView"></div></main>
-</div>
 <div id="modKG" data-route="katalog" hidden>
 <header class="band">
   <div class="wrap">
@@ -603,6 +586,6 @@
 </div>
 <div id="drawerHost"></div>
 <div class="toast" id="toast" hidden></div>
-<script type="module" src="app.js?v=137"></script>
+<script type="module" src="app.js?v=138"></script>
 </body>
 </html>
