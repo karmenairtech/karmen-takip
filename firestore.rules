@@ -40,6 +40,18 @@ service cloud.firestore {
       allow delete: if isBoot();
     }
 
+    // ---- Problemler (üretim problemleri ve çözüm ekipleri) ----
+    // Seviye açıkça verilmemişse herkes "Kullanıcı": problem açabilir, kendi açtığı / sorumlusu ya da ekibinde olduğu problemi düzenler. Düzenleyici hepsini düzenler.
+    function prLvl() { return isAdmin() ? 'edit' : (hasEntry() ? (legacy() ? 'use' : me().mods.get('problem', 'use')) : 'none'); }
+    match /problem/{id} {
+      allow read: if prLvl() != 'none';
+      allow create: if prLvl() in ['use', 'edit'] && request.resource.data.acanUid == request.auth.uid
+        && request.resource.data.baslik is string && request.resource.data.baslik.size() <= 200;
+      allow update: if prLvl() == 'edit' || (prLvl() == 'use' && request.resource.data.acanUid == resource.data.acanUid
+        && (resource.data.acanUid == request.auth.uid || me().name in resource.data.get('ekip', []) || resource.data.get('sorumlu', '') == me().name));
+      allow delete: if isAdmin();
+    }
+
     // ---- Proje takip ----
     match /tasks/{taskId} {
       allow read: if canRead('proje');

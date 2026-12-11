@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "136"; TSH.o.v = APP_V;
+const APP_V = "137"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -106,7 +106,7 @@ let ME = null;            // {uid,email,name,role}
 let unsubs = [];
 /* ================= Yetki modeli ================= */
 // Modül seviyesi: none (erişim yok) · view (gözlemci) · use (kullanıcı) · edit (düzenleyici). Sistem yöneticisi her şeyi yapar.
-const PERM_MODS = ["proje", "stok", "satinalma", "cari", "disis", "personel", "cv", "planlama", "siparis", "sevkiyat", "pano", "urun", "muhasebe", "katalog"];
+const PERM_MODS = ["proje", "stok", "satinalma", "cari", "disis", "personel", "cv", "planlama", "siparis", "sevkiyat", "pano", "urun", "muhasebe", "katalog", "problem"];
 const PERM_LEVELS = [["none", "Erişim yok"], ["view", "Gözlemci"], ["use", "Kullanıcı"], ["edit", "Düzenleyici"]];
 const PERM_ACTS = {
   proje: [["p.task", "İş ekleme, düzenleme ve silme"], ["p.progress.all", "Tüm işlerin tamamlanma oranını güncelleme"], ["p.progress.own", "Sorumlusu olduğu işin oranını güncelleme"], ["p.feedback", "Günlük geri bildirim yazma"]],
@@ -150,7 +150,7 @@ function effPerms(e) {
 }
 const isAdmin = () => !!ME && ME.role === "admin";
 const can = a => !!ME && (ME.role === "admin" || !!(ME.acts && ME.acts[a]));
-const lvl = m => !ME ? "none" : ME.role === "admin" ? "edit" : ((ME.mods && ME.mods[m]) || (m === "urun" || m === "katalog" ? "view" : "none"));   // ürün tanıtımı ve kataloglar varsayılan olarak herkese açık
+const lvl = m => !ME ? "none" : ME.role === "admin" ? "edit" : ((ME.mods && ME.mods[m]) || (m === "urun" || m === "katalog" ? "view" : m === "problem" ? "use" : "none"));   // ürün tanıtımı ve kataloglar varsayılan olarak herkese açık
 const canFeedback = () => can("p.feedback");
 const canProgress = t => can("p.progress.all") || (can("p.progress.own") && (t.owners || []).includes(ME.name));
 const isBoot = email => BOOT_ADMINS.map(lower).includes(lower(email));
@@ -412,6 +412,7 @@ const missingToday = () => { const s = new Set(state.feedback.filter(f => f.date
 let VIEW = "list"; try { VIEW = localStorage.getItem("karmen-view") || "list"; } catch (e) {}
 if (VIEW !== "list" && VIEW !== "tl") VIEW = "list";
 const F = { no: "", title: "", owner: "", start: "", end: "", left: "", fb: "", prog: "" };
+let PJ_DURUM = "acik";   // ana filtre: açık (devam eden) işler · tamamlanan · tümü
 let SORT = { key: "left", dir: 1 };
 const COLS = [["no","No"],["title","İşin tanımı"],["owner","Sorumlu"],["start","Başlangıç"],["end","Bitiş"],["left","Kalan süre"],["fb","Son geri bildirim"],["prog","Tamamlanma"]];
 const lastFb = t => fbOf(t.id)[0];
@@ -447,6 +448,8 @@ function filtered() {
   const q = F.title.trim().toLocaleLowerCase("tr");
   return state.tasks.filter(t => {
     const i = info(t);
+    if (PJ_DURUM === "acik" && i.p >= 100) return false;
+    if (PJ_DURUM === "bitti" && i.p < 100) return false;
     if (F.no && String(t.no ?? "") !== F.no.trim()) return false;
     if (q && !((t.title || "") + " " + (t.desc || "") + " " + (t.group || "")).toLocaleLowerCase("tr").includes(q)) return false;
     if (F.owner === "__none" && (t.owners || []).length) return false;
@@ -529,7 +532,7 @@ function renderKpis() {
   $("#kFbS").textContent = active.length ? "Devam eden işlerde girildi" : "Devam eden iş yok";
   const C = 2 * Math.PI * 26; $("#ringArc").setAttribute("stroke-dasharray", (C * avg / 100).toFixed(1) + " " + C.toFixed(1));
 }
-function sortInfoText(n) { return n + " / " + state.tasks.length + " iş · Sıralama: " + COLS.find(c => c[0] === SORT.key)[1] + (SORT.dir > 0 ? " ↑" : " ↓"); }
+function sortInfoText(n) { return n + " / " + state.tasks.length + " iş" + (PJ_DURUM === "acik" ? " (açık)" : PJ_DURUM === "bitti" ? " (tamamlanan)" : "") + " · Sıralama: " + COLS.find(c => c[0] === SORT.key)[1] + (SORT.dir > 0 ? " ↑" : " ↓"); }
 function render() {
   if ($("#app").hidden) return;
   if (typeof notifSoon === "function") notifSoon();
@@ -537,6 +540,8 @@ function render() {
   const pm = MODULES.find(m => m.id === ROUTE && !m.active); if (pm) renderPh(pm);
   renderKpis(); tick();
   $("#vList").setAttribute("aria-pressed", VIEW === "list"); $("#vTl").setAttribute("aria-pressed", VIEW === "tl");
+  { const T = state.tasks, nb = T.filter(t => info(t).p >= 100).length;
+    document.querySelectorAll("[data-pjd]").forEach(b => { b.setAttribute("aria-pressed", PJ_DURUM === b.dataset.pjd); const n = b.dataset.pjd === "acik" ? T.length - nb : b.dataset.pjd === "bitti" ? nb : T.length; const sm = b.querySelector("small"); if (sm) sm.textContent = n; }); }
   const v = $("#view");
   if (!state.ready) { v.innerHTML = '<div class="empty"><h3>İşler yükleniyor</h3><p>Veritabanına bağlanılıyor.</p></div>'; return; }
   if (!state.tasks.length) {
@@ -1199,6 +1204,7 @@ const ICONS = {
   siparis: '<path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/><path d="M9 12h8M9 16h8"/>',
   pano: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M6 13l3-3 3 2 4-5"/>',
   muhasebe: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h8M9 17h6"/>',
+  problem: '<path d="M12 3l9.5 17h-19z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/>',
   katalog: '<path d="M4 4.5C6.5 3.5 9.5 3.5 12 5c2.5-1.5 5.5-1.5 8-.5v15c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z"/><path d="M12 5v15"/>',
   urun: '<path d="M4 4h16v16H4z"/><path d="M4 15l4-4 4 4 3-3 5 5"/><circle cx="15.5" cy="8.5" r="1.6"/>',
   sevkiyat: '<path d="M1 5h13v11H1z"/><path d="M14 9h4.5l3.5 3.5V16h-8z"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/><path d="M4 9h6M4 12h4"/>',
@@ -1219,6 +1225,7 @@ const MODULES = [
   { id: "siparis", name: "SİPARİŞ TAKİP MODÜLÜ", desc: "Teklifler, müşteri siparişleri, renk teyidi, termin ve planlama havuzu", active: true },
   { id: "sevkiyat", name: "SEVKİYAT MODÜLÜ", desc: "Sevke hazır ürünler, irsaliye, paketleme listesi ve müşteriye gönderim", active: true },
   { id: "muhasebe", name: "MUHASEBE MODÜLÜ", desc: "Sevk edilen bitmiş ürünler, fatura takibi ve FATURA KESİLMİŞTİR işlemi", active: true },
+  { id: "problem", name: "PROBLEMLER", desc: "Üretim problemleri ve çözüm ekipleri: DÖF formu, A3 şeması, balık kılçığı, 5 Neden analizi", active: true },
   { id: "katalog", name: "KATALOGLAR", desc: "Ürün katalogları ve teknik föyler: görüntüle, indir, WhatsApp ile müşteriye gönder", active: true },
   { id: "urun", name: "ÜRÜN TANITIM", desc: "Ürünlerimiz, fotoğrafları, teknik çizimleri ve ölçü harfleri · personel eğitimi ve kendini dene testi", active: true },
   { id: "pano", name: "FABRİKA PANOSU", desc: "Smart TV için canlı fabrika ekranı: üretim, verimlilik, makineler, personel ve günün menüsü", active: true }
@@ -1260,6 +1267,7 @@ function route() {
   $("#modUT").hidden = r !== "urun";
   $("#modMH").hidden = r !== "muhasebe";
   $("#modKG").hidden = r !== "katalog";
+  $("#modPR").hidden = r !== "problem";
   $("#modPano").hidden = r !== "pano"; if (r !== "pano") document.body.classList.remove("panofs");
   $("#modYetki").hidden = r !== "yetki";
   $("#modKT").hidden = r !== "kullanici";
@@ -1281,6 +1289,7 @@ function route() {
   if (r === "urun") renderUT();
   if (r === "muhasebe") renderMH();
   if (r === "katalog") renderKG();
+  if (r === "problem") renderPR();
   if (r === "kullanici") renderKT();
   setTimeout(mesGeriKoru, 0);
   if (r === "yetki") { if (!YT.dirty) ytLoad(); renderYetki(); renderYtMes(); }
@@ -1309,6 +1318,7 @@ function renderHome() {
     if (m.id === "urun") return utTile(m);
     if (m.id === "muhasebe") return mhTile(m);
     if (m.id === "katalog") return kgTile(m);
+    if (m.id === "problem") return prTile(m);
     if (m.active) return `<a class="tile on" href="#${m.id}" aria-label="${esc(m.name)} modülünü aç">
       <svg class="wave" viewBox="0 0 180 120" aria-hidden="true"><path d="M0 70 C40 40 80 100 180 50 L180 120 L0 120Z" fill="#fff"/></svg>
       <div class="t-top"><span class="ico">${svgIco(m.id)}</span><span class="st">${lvl(m.id) === "view" ? "GÖZLEMCİ" : "AKTİF"}</span></div>
@@ -2227,7 +2237,7 @@ function wireDisisToolbar() {
 wireDisisToolbar();
 
 /* ================= YETKİLENDİRME (yalnızca yönetici) ================= */
-const MOD_SHORT = { proje: "Proje Takip", stok: "Stok", satinalma: "Satınalma", cari: "Cari", cv: "CV Arşivi", sevkiyat: "Sevkiyat", pano: "Fabrika Panosu", urun: "Ürün Tanıtım", katalog: "Kataloglar", muhasebe: "Muhasebe", disis: "Dış İş", personel: "Personel", planlama: "Planlama", siparis: "Sipariş" };
+const MOD_SHORT = { proje: "Proje Takip", stok: "Stok", satinalma: "Satınalma", cari: "Cari", cv: "CV Arşivi", sevkiyat: "Sevkiyat", pano: "Fabrika Panosu", urun: "Ürün Tanıtım", katalog: "Kataloglar", problem: "Problemler", muhasebe: "Muhasebe", disis: "Dış İş", personel: "Personel", planlama: "Planlama", siparis: "Sipariş" };
 const LV_SHORT = { none: "Yok", view: "Gözlemci", use: "Kullanıcı", edit: "Düzenleyici" };
 const YT = { rows: [], dirty: false, msg: "" };
 function yetkiTile() {
@@ -2378,6 +2388,7 @@ const setView = v => { VIEW = v; try { localStorage.setItem("karmen-view", VIEW)
 on("#addBtn", () => openDrawer(null));
 on("#vList", () => setView("list"));
 on("#vTl", () => setView("tl"));
+document.querySelectorAll("[data-pjd]").forEach(b => b.onclick = () => { PJ_DURUM = b.dataset.pjd; render(); });
 on("#clearF", () => { for (const k in F) F[k] = ""; render(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && msgOpen()) markReadSoon(); });
 paintDate(); setInterval(tick, 20000);
@@ -10172,6 +10183,308 @@ function renderKG() {
       if (navigator.share) { await navigator.share({ title: "Kar-Men " + k.ad, url: kgUrl(k) }); return; }
       await navigator.clipboard.writeText(kgUrl(k)); toast("Paylaşım bu cihazda yok; bağlantı kopyalandı");
     } catch (e) { if (e && e.name !== "AbortError") toast("Paylaşılamadı: " + (e.message || e)); } });
+}
+/* ================= PROBLEMLER =================
+   Fabrika / üretim içinde çıkan problemlerin ve çözüm ekibinin takibi. Her problemde: Düzeltici-Önleyici Faaliyet (DÖF) formu,
+   A3 problem çözme şeması, balık kılçığı (Ishikawa, 6M) ve 5 Neden analizi. Koleksiyon: problem/{id} */
+const PR = { L: [], hazir: false, unsub: null, hata: "", f: "acik", q: "", alan: "", ben: false };
+const PR_ALAN = ["Üretim", "Kalite", "Bakım", "İSG", "Lojistik / Depo", "Satınalma / Tedarik", "Sevkiyat", "Diğer"];
+const PR_ONC = [["dusuk", "Düşük"], ["orta", "Orta"], ["yuksek", "Yüksek"], ["kritik", "Kritik"]];
+const PR_DUR = [["acik", "Açıldı"], ["analiz", "Analiz"], ["aksiyon", "Aksiyon"], ["dogrulama", "Doğrulama"], ["kapali", "Kapandı"]];
+const PR_6M = [["insan", "İnsan"], ["makine", "Makine"], ["malzeme", "Malzeme"], ["metot", "Metot"], ["olcum", "Ölçüm"], ["cevre", "Çevre"]];
+const PR_A3 = [["arkaplan", "1. Arka plan", "Problem neden önemli? Hangi süreç, ürün, müşteri etkileniyor?"], ["mevcut", "2. Mevcut durum", "Şu an ne oluyor? Veri, adet, sıklık, fotoğraf açıklaması…"],
+  ["hedef", "3. Hedef", "Ölçülebilir hedef: ne, ne kadar, ne zamana kadar?"], ["analiz", "4. Kök neden analizi", "Balık kılçığı ve 5 Neden sonuçlarının özeti"],
+  ["onlem", "5. Karşı önlemler", "Kök nedene karşı alınacak önlemler"], ["plan", "6. Uygulama planı", "Aşağıdaki aksiyon listesi DÖF formundan gelir; ek notlar"], ["takip", "7. Takip ve sonuç", "Önlemler işe yaradı mı? Standartlaştırma, yaygınlaştırma"]];
+const prLvl = () => lvl("problem");
+const prDurAd = d => (PR_DUR.find(x => x[0] === d) || PR_DUR[0])[1];
+const prOncAd = o => (PR_ONC.find(x => x[0] === o) || PR_ONC[1])[1];
+const prBenim = p => !!ME && (p.sorumlu === ME.name || (p.ekip || []).includes(ME.name) || p.acanUid === ME.uid);
+const prDuzenler = p => prLvl() === "edit" || (prLvl() === "use" && prBenim(p));
+const prAks = p => (((p.dof || {}).aksiyonlar) || []);
+const prGec = p => p.durum !== "kapali" && p.hedef && p.hedef < TODAY;
+const prGun = p => Math.max(0, Math.round(((p.durum === "kapali" && p.kapanis ? p.kapanis : Date.now()) - (p.at || Date.now())) / 864e5));
+function prWatch() {
+  if (PR.unsub || !ME || prLvl() === "none") return;
+  PR.unsub = onSnapshot(collection(fs, "problem"), s => { PR.L = s.docs.map(d => ({ id: d.id, ...d.data() })); PR.hazir = true; PR.hata = "";
+    if (ROUTE === "problem") renderPR(); else renderHome(); if (PR.acik && PR.acik.yenile) PR.acik.yenile(); },
+    e => { PR.hata = e.code || e.message; PR.hazir = true; PR.unsub = null; if (ROUTE === "problem") renderPR(); });
+  dataUnsubs.push(() => { if (PR.unsub) { PR.unsub(); PR.unsub = null; } });
+}
+function prTile(m) {
+  prWatch();
+  const A = PR.L.filter(p => p.durum !== "kapali"), kr = A.filter(p => p.oncelik === "kritik" || p.oncelik === "yuksek").length, g = A.filter(prGec).length;
+  return `<a class="tile on" href="#${m.id}" aria-label="${esc(m.name)} modülünü aç">
+      <svg class="wave" viewBox="0 0 180 120" aria-hidden="true"><path d="M0 70 C40 40 80 100 180 50 L180 120 L0 120Z" fill="#fff"/></svg>
+      <div class="t-top"><span class="ico">${svgIco(m.id)}</span><span class="st">${prLvl() === "view" ? "GÖZLEMCİ" : "AKTİF"}</span></div>
+      <div><div class="nm">${esc(m.name)}</div><div class="ds">${esc(m.desc)}</div>
+        <div class="stats">${PR.hazir ? `<span>${A.length} açık problem</span>${kr ? `<span class="alert">${kr} yüksek/kritik</span>` : ""}${g ? `<span class="alert">${g} geciken</span>` : ""}` : "<span>Yükleniyor…</span>"}</div></div></a>`;
+}
+function renderPR() {
+  prWatch();
+  const v = $("#prView"); if (!v) return;
+  const L = PR.L, A = L.filter(p => p.durum !== "kapali"), ay = TODAY.slice(0, 7);
+  const K = L.filter(p => p.durum === "kapali" && p.kapanis), ort = K.length ? Math.round(K.reduce((a, p) => a + prGun(p), 0) / K.length) : null;
+  $("#prKpis").innerHTML = [["Açık problem", A.length, `${A.filter(p => p.durum === "aksiyon").length} aksiyonda · ${A.filter(p => p.durum === "dogrulama").length} doğrulamada`, ""],
+    ["Yüksek / kritik", A.filter(p => p.oncelik === "kritik" || p.oncelik === "yuksek").length, `${A.filter(p => p.oncelik === "kritik").length} kritik`, A.some(p => p.oncelik === "kritik") ? "bad" : ""],
+    ["Geciken", A.filter(prGec).length, "hedef tarihi geçti", A.some(prGec) ? "bad" : ""],
+    ["Bu ay kapanan", K.filter(p => new Date(p.kapanis + 3 * 3600e3).toISOString().slice(0, 7) === ay).length, `toplam ${K.length} kapandı`, "ok"],
+    ["Ortalama çözüm", ort == null ? "—" : ort + " gün", "açılıştan kapanışa", ""]]
+    .map(([k, x, s, cl]) => `<div class="kpi"><div class="k">${k}</div><div class="v ${cl}">${esc(x)}</div><div class="s">${esc(s)}</div></div>`).join("");
+  const q = araFold(PR.q);
+  const R = L.filter(p => (PR.f === "tum" || (PR.f === "acik" ? p.durum !== "kapali" : p.durum === "kapali")) && (!PR.alan || p.alan === PR.alan) && (!PR.ben || prBenim(p))
+    && (!q || araFold([p.no, p.baslik, p.tanim, p.yer, p.sorumlu, ...(p.ekip || [])].join(" ")).includes(q)))
+    .sort((a, b) => (a.durum === "kapali") - (b.durum === "kapali") || PR_ONC.findIndex(x => x[0] === b.oncelik) - PR_ONC.findIndex(x => x[0] === a.oncelik) || (b.at || 0) - (a.at || 0));
+  const say = f => L.filter(p => f === "tum" || (f === "acik" ? p.durum !== "kapali" : p.durum === "kapali")).length;
+  v.innerHTML = `<div class="toolbar"><div class="tleft"><div class="seg" role="group" aria-label="Problem durumu">${[["acik", "Açık problemler"], ["kapali", "Kapananlar"], ["tum", "Tümü"]].map(([k, l]) => `<button type="button" data-prf="${k}" aria-pressed="${PR.f === k}">${l} <small>${say(k)}</small></button>`).join("")}</div></div>
+      <div class="filters">${["use", "edit"].includes(prLvl()) ? '<button class="btn" type="button" id="prYeni">+ Problem aç</button>' : ""}</div></div>
+    <div class="filters" style="justify-content:flex-start;margin:0 0 12px"><input type="search" class="f" id="prQ" placeholder="Ara: başlık, no, yer, kişi…" value="${esc(PR.q)}" style="max-width:300px">
+      <select class="f" id="prAlan" style="max-width:200px">${opt("", "Tüm alanlar", PR.alan)}${PR_ALAN.map(a => opt(a, a, PR.alan)).join("")}</select>
+      <label class="chk"><input type="checkbox" id="prBen"${PR.ben ? " checked" : ""}> Benim problemlerim (sorumlu / ekip)</label><span class="sortinfo">${R.length} problem</span></div>
+    ${PR.hata ? `<div class="bsres bs-hata"><b>Problemler okunamadı: ${esc(PR.hata)}</b><span>Yeni güvenlik kuralları yüklenmemiş olabilir.</span></div>` : ""}
+    ${!PR.hazir ? '<div class="empty"><h3>Yükleniyor…</h3></div>' : R.length ? `<div class="pr-list">${R.map(p => { const ak = prAks(p), t = ak.filter(a => a.durum === "tamam").length, di = PR_DUR.findIndex(x => x[0] === (p.durum || "acik"));
+      return `<button type="button" class="pr-row pr-o-${esc(p.oncelik || "orta")}" data-pro="${esc(p.id)}">
+        <div class="pr-c1"><span class="num pr-no">${esc(p.no || "")}</span><b>${esc(p.baslik || "")}</b><span class="note">${esc([p.alan, p.yer].filter(Boolean).join(" · "))}</span></div>
+        <div class="pr-c2"><span class="pr-onc">${esc(prOncAd(p.oncelik))}</span></div>
+        <div class="pr-c3"><div class="pr-adim">${PR_DUR.map(([k, l], i) => `<i class="${i < di ? "ok" : i === di ? "on" : ""}" title="${esc(l)}"></i>`).join("")}</div><span class="note">${esc(prDurAd(p.durum))}${ak.length ? ` · aksiyon ${t}/${ak.length}` : ""}</span></div>
+        <div class="pr-c4"><span>${esc(p.sorumlu || "—")}</span><span class="note">${(p.ekip || []).length ? (p.ekip || []).length + " kişilik ekip" : "ekip yok"}</span></div>
+        <div class="pr-c5"><span class="${prGec(p) ? "late" : ""}">${p.hedef ? "Hedef " + fmtS(p.hedef) : "Hedef yok"}</span><span class="note">${p.durum === "kapali" ? prGun(p) + " günde kapandı" : prGun(p) + " gündür açık"}</span></div></button>`; }).join("")}</div>`
+      : `<div class="empty"><h3>${PR.f === "acik" ? "Açık problem yok" : "Kayıt yok"}</h3><p>${["use", "edit"].includes(prLvl()) ? "Üretimde karşılaşılan bir problemi <b>+ Problem aç</b> ile kaydedin; ekibi atayın ve çözüm adımlarını takip edin." : ""}</p></div>`}`;
+  v.querySelectorAll("[data-prf]").forEach(b => b.onclick = () => { PR.f = b.dataset.prf; renderPR(); });
+  { const qi = $("#prQ"); qi.oninput = () => { PR.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { renderPR(); const n = $("#prQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); }; }
+  $("#prAlan").onchange = e => { PR.alan = e.target.value; renderPR(); };
+  $("#prBen").onchange = e => { PR.ben = e.target.checked; renderPR(); };
+  { const y = $("#prYeni"); if (y) y.onclick = () => prForm(null); }
+  v.querySelectorAll("[data-pro]").forEach(b => b.onclick = () => prAc(b.dataset.pro));
+}
+// ---- Problem aç / genel bilgiler formu ----
+function prEkipSecHtml(sec, sorumlu) {
+  const P = allPeople();
+  return `<div class="pr-ekip">${P.map(n => `<label class="chk"><input type="checkbox" data-ekip="${esc(n)}"${(sec || []).includes(n) ? " checked" : ""}${n === sorumlu ? " disabled" : ""}> ${esc(n)}</label>`).join("") || '<span class="note">Kişi listesi boş</span>'}</div>`;
+}
+function prForm(p) {
+  const y = !p; p = p || { alan: "Üretim", oncelik: "orta", tespit: TODAY, sorumlu: ME.name, ekip: [] };
+  $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="prfT" style="width:min(760px,100%)">
+    <div class="dh"><h2 id="prfT">${y ? "Yeni problem" : esc(p.no) + " · bilgileri düzenle"}</h2><button class="x" id="prfX" aria-label="Kapat">×</button></div>
+    <div class="db"><div class="fgrid">
+      <div class="field full"><label for="prB">Problem başlığı *</label><input id="prB" maxlength="140" value="${esc(p.baslik || "")}" placeholder="Örn. Plazma kesimde ölçü kaçıklığı"></div>
+      <div class="field full"><label for="prT">Problem tanımı (ne, nerede, ne zaman, ne kadar?)</label><textarea id="prT" rows="4" maxlength="3000" placeholder="5N1K: Ne oldu, nerede, ne zaman fark edildi, kaç ürün etkilendi…">${esc(p.tanim || "")}</textarea></div>
+      <div class="field"><label for="prA">Alan</label><select id="prA">${PR_ALAN.map(a => opt(a, a, p.alan)).join("")}</select></div>
+      <div class="field"><label for="prY">Yer / istasyon / ürün</label><input id="prY" maxlength="120" value="${esc(p.yer || "")}" placeholder="Örn. PLZ-1 · KM-LV-A"></div>
+      <div class="field"><label for="prO">Öncelik</label><select id="prO">${PR_ONC.map(([k, l]) => opt(k, l, p.oncelik)).join("")}</select></div>
+      <div class="field"><label for="prTs">Tespit tarihi</label><input id="prTs" type="date" value="${esc(p.tespit || TODAY)}"></div>
+      <div class="field"><label for="prS">Sorumlu (ekip lideri)</label><select id="prS">${allPeople().map(n => opt(n, n, p.sorumlu)).join("")}</select></div>
+      <div class="field"><label for="prH">Hedef çözüm tarihi</label><input id="prH" type="date" value="${esc(p.hedef || "")}"></div>
+      <div class="field full"><label>Çözüm ekibi</label>${prEkipSecHtml(p.ekip, p.sorumlu)}</div>
+      <div class="field full"><label for="prI">Anlık (geçici) önlem</label><textarea id="prI" rows="2" maxlength="1000" placeholder="Problem çözülene kadar alınan geçici önlem: ayırma, %100 kontrol, makine durdurma…">${esc(p.anlik || "")}</textarea></div>
+    </div></div>
+    <div class="df"><span class="note">${y ? "Kaydedince ekip problemi kendi listesinde görür." : ""}</span><button class="btn ghost" type="button" id="prfC">Vazgeç</button><button class="btn" type="button" id="prfO">${y ? "Problemi aç" : "Kaydet"}</button></div></aside>`;
+  const back = () => { closeDrawer(); if (!y) prAc(p.id); };
+  $("#scrim").onclick = back; $("#prfX").onclick = back; $("#prfC").onclick = back;
+  $("#prS").onchange = () => { const s = $("#prS").value; document.querySelectorAll("[data-ekip]").forEach(c => { c.disabled = c.dataset.ekip === s; if (c.disabled) c.checked = false; }); };
+  $("#prfO").onclick = async () => {
+    const baslik = $("#prB").value.trim(); if (!baslik) { toast("Problem başlığını yazın"); $("#prB").focus(); return; }
+    const d = { baslik, tanim: $("#prT").value.trim(), alan: $("#prA").value, yer: $("#prY").value.trim(), oncelik: $("#prO").value, tespit: $("#prTs").value || TODAY,
+      sorumlu: $("#prS").value, hedef: $("#prH").value || "", ekip: [...document.querySelectorAll("[data-ekip]:checked")].map(c => c.dataset.ekip), anlik: $("#prI").value.trim(), updatedAt: Date.now(), updatedBy: ME.name };
+    $("#prfO").disabled = true;
+    try {
+      if (y) {
+        const yil = TODAY.slice(0, 4), n = Math.max(0, ...PR.L.map(x => { const m = String(x.no || "").match(new RegExp("^PRB-" + yil + "-(\\d+)$")); return m ? Number(m[1]) : 0; })) + 1;
+        const r = await addDoc(collection(fs, "problem"), { ...d, no: `PRB-${yil}-${String(n).padStart(3, "0")}`, durum: "acik", at: Date.now(), acan: ME.name, acanUid: ME.uid,
+          dof: { tip: "Düzeltici", aksiyonlar: [] }, a3: {}, balik: {}, neden5: [], log: [{ at: Date.now(), by: ME.name, t: "Problem açıldı" }] });
+        toast("Problem açıldı"); closeDrawer(); setTimeout(() => prAc(r.id), 400);
+      } else { await updateDoc(doc(fs, "problem", p.id), { ...d, log: arrayUnion({ at: Date.now(), by: ME.name, t: "Genel bilgiler güncellendi" }) }); toast("Kaydedildi"); back(); }
+    } catch (e) { $("#prfO").disabled = false; toast(writeErr(e)); }
+  };
+}
+// ---- Problem detayı: sekmeler ----
+function prAc(id, tab0) {
+  const st = { tab: tab0 || "genel", kirli: false, id };
+  const p0 = () => PR.L.find(x => x.id === id);
+  if (!p0()) return;
+  $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer pr-d" role="dialog" aria-modal="true" aria-labelledby="prdT" style="width:min(1180px,100%)">
+    <div class="dh"><h2 id="prdT"></h2><div style="display:flex;gap:8px"><button class="btn ghost sm" type="button" id="prdP">Yazdır</button><button class="x" id="prdX" aria-label="Kapat">×</button></div></div><div class="db" id="prdB"></div></aside>`;
+  const kapat = () => { if (st.kirli && !confirm("Kaydedilmemiş değişiklikler var. Kapatılsın mı?")) return; PR.acik = null; closeDrawer(); };
+  $("#scrim").onclick = kapat; $("#prdX").onclick = kapat;
+  $("#prdP").onclick = () => prYazdir(p0(), st.tab);
+  const kaydet = async (alan, deger, logT) => {
+    try { await updateDoc(doc(fs, "problem", id), { [alan]: deger, updatedAt: Date.now(), updatedBy: ME.name, log: arrayUnion({ at: Date.now(), by: ME.name, t: logT }) }); st.kirli = false; toast("Kaydedildi"); }
+    catch (e) { toast(writeErr(e)); }
+  };
+  const ciz = () => {
+    const p = p0(); if (!p) { closeDrawer(); return; }
+    const ed = prDuzenler(p), di = PR_DUR.findIndex(x => x[0] === (p.durum || "acik"));
+    $("#prdT").innerHTML = `<span class="num">${esc(p.no)}</span> · ${esc(p.baslik)}`;
+    const tabs = [["genel", "Genel"], ["dof", "DÖF formu"], ["a3", "A3 şeması"], ["balik", "Balık kılçığı"], ["neden", "5 Neden"], ["gecmis", "Geçmiş"]];
+    const B = $("#prdB");
+    B.innerHTML = `<div class="pr-hdr">
+        <div class="pr-adimlar">${PR_DUR.map(([k, l], i) => `<div class="pr-ad ${i < di ? "ok" : i === di ? "on" : ""}"><span>${i + 1}</span>${esc(l)}</div>`).join("")}</div>
+        ${ed ? `<div class="pr-ilerle">${di > 0 && p.durum !== "kapali" ? `<button class="btn ghost sm" type="button" data-prdur="${PR_DUR[di - 1][0]}">← ${esc(PR_DUR[di - 1][1])}</button>` : ""}
+          ${di < PR_DUR.length - 1 ? `<button class="btn sm" type="button" data-prdur="${PR_DUR[di + 1][0]}">${di + 1 === PR_DUR.length - 1 ? "Problemi kapat" : esc(PR_DUR[di + 1][1]) + " aşamasına geç"} →</button>` : `<button class="btn ghost sm" type="button" data-prdur="dogrulama">Yeniden aç</button>`}</div>` : ""}</div>
+      <div class="seg pr-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-prt="${k}" aria-pressed="${st.tab === k}">${esc(l)}</button>`).join("")}</div>
+      <div id="prTab"></div>`;
+    B.querySelectorAll("[data-prt]").forEach(b => b.onclick = () => { if (st.kirli && !confirm("Bu sekmede kaydedilmemiş değişiklik var. Yine de geçilsin mi?")) return; st.kirli = false; st.tab = b.dataset.prt; ciz(); });
+    B.querySelectorAll("[data-prdur]").forEach(b => b.onclick = async () => { const yeni = b.dataset.prdur;
+      if (yeni === "kapali") { const ak = prAks(p), acikA = ak.filter(a => a.durum !== "tamam").length, ek = (p.dof || {}).etkinlik;
+        if (!confirm(`Problem kapatılsın mı?${acikA ? `\n\nDİKKAT: ${acikA} aksiyon henüz tamamlanmadı.` : ""}${ek !== "etkili" ? "\nDÖF formunda etkinlik doğrulaması \"Etkili\" olarak işaretlenmedi." : ""}`)) return; }
+      try { await updateDoc(doc(fs, "problem", id), { durum: yeni, ...(yeni === "kapali" ? { kapanis: Date.now(), kapatan: ME.name } : { kapanis: null }), updatedAt: Date.now(), updatedBy: ME.name,
+        log: arrayUnion({ at: Date.now(), by: ME.name, t: `Aşama: ${prDurAd(yeni)}` }) }); } catch (e) { toast(writeErr(e)); } });
+    const T = $("#prTab"), ro = ed ? "" : " disabled";
+    const kirlet = () => { st.kirli = true; const k = T.querySelector(".pr-kay"); if (k) k.classList.add("kirli"); };
+    const kayBtn = id2 => ed ? `<div class="pr-kayw"><button class="btn pr-kay" type="button" id="${id2}">Kaydet</button></div>` : "";
+    if (st.tab === "genel") {
+      const ak = prAks(p);
+      T.innerHTML = `<div class="pr-genel"><div>
+          <dl class="pr-dl"><dt>Alan</dt><dd>${esc(p.alan || "—")}</dd><dt>Yer / istasyon</dt><dd>${esc(p.yer || "—")}</dd><dt>Öncelik</dt><dd><span class="pr-onc pr-o-${esc(p.oncelik)}">${esc(prOncAd(p.oncelik))}</span></dd>
+            <dt>Tespit</dt><dd>${fmtS(p.tespit)}</dd><dt>Açan</dt><dd>${esc(p.acan || "—")} · ${new Date(p.at || 0).toLocaleDateString("tr-TR")}</dd><dt>Sorumlu</dt><dd><b>${esc(p.sorumlu || "—")}</b></dd>
+            <dt>Ekip</dt><dd>${(p.ekip || []).map(esc).join(", ") || "—"}</dd><dt>Hedef</dt><dd class="${prGec(p) ? "late" : ""}">${p.hedef ? fmtS(p.hedef) : "—"}</dd>
+            ${p.durum === "kapali" ? `<dt>Kapanış</dt><dd>${new Date(p.kapanis || 0).toLocaleDateString("tr-TR")} · ${esc(p.kapatan || "")} · ${prGun(p)} gün</dd>` : ""}</dl>
+          ${ed ? '<button class="btn ghost sm" type="button" id="prGd">Bilgileri düzenle</button>' : ""}</div>
+        <div><h4>Problem tanımı</h4><p class="pr-metin">${esc(p.tanim || "—")}</p><h4>Anlık (geçici) önlem</h4><p class="pr-metin">${esc(p.anlik || "—")}</p>
+          <h4>Çözüm durumu</h4><ul class="pr-ozet">
+            <li>${(p.dof || {}).kokNeden ? "✓" : "○"} Kök neden ${(p.dof || {}).kokNeden ? ": " + esc((p.dof || {}).kokNeden) : "belirlenmedi"}</li>
+            <li>${PR_6M.some(([k]) => ((p.balik || {})[k] || []).length) ? "✓" : "○"} Balık kılçığı · ${PR_6M.reduce((a, [k]) => a + ((p.balik || {})[k] || []).length, 0)} olası neden</li>
+            <li>${(p.neden5 || []).some(z => (z.n || []).some(Boolean)) ? "✓" : "○"} 5 Neden · ${(p.neden5 || []).length} zincir</li>
+            <li>${ak.length ? "✓" : "○"} Aksiyonlar · ${ak.filter(a => a.durum === "tamam").length}/${ak.length} tamamlandı</li>
+            <li>${(p.dof || {}).etkinlik === "etkili" ? "✓" : "○"} Etkinlik doğrulaması ${(p.dof || {}).etkinlik === "etkili" ? "etkili" : (p.dof || {}).etkinlik === "etkisiz" ? "ETKİSİZ" : "yapılmadı"}</li></ul></div></div>`;
+      const gd = $("#prGd"); if (gd) gd.onclick = () => prForm(p);
+    } else if (st.tab === "dof") {
+      const d = JSON.parse(JSON.stringify(p.dof || {})); d.aksiyonlar = d.aksiyonlar || [];
+      const P = allPeople();
+      const aksHtml = () => `<table class="bsc-t pr-akt"><thead><tr><th>#</th><th>Aksiyon (ne yapılacak)</th><th>Sorumlu</th><th>Termin</th><th>Durum</th><th></th></tr></thead><tbody>${d.aksiyonlar.map((a, i) => `<tr>
+          <td>${i + 1}</td><td><input class="f" data-ak="${i}" data-k="ne" value="${esc(a.ne || "")}" maxlength="300"${ro}></td>
+          <td><select class="f" data-ak="${i}" data-k="kim"${ro}>${opt("", "—", a.kim || "")}${P.map(n => opt(n, n, a.kim || "")).join("")}</select></td>
+          <td><input class="f" type="date" data-ak="${i}" data-k="termin" value="${esc(a.termin || "")}"${ro}></td>
+          <td><select class="f" data-ak="${i}" data-k="durum"${ro}>${[["acik", "Açık"], ["devam", "Devam ediyor"], ["tamam", "Tamamlandı"]].map(([k, l]) => opt(k, l, a.durum || "acik")).join("")}</select>${a.termin && a.termin < TODAY && a.durum !== "tamam" ? '<div class="late" style="font-size:12px">gecikti</div>' : ""}</td>
+          <td>${ed ? `<button type="button" class="btn ghost sm" data-aksil="${i}" aria-label="Aksiyonu sil">×</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="6" class="note">Henüz aksiyon yok</td></tr>'}</tbody></table>
+        ${ed ? '<button class="btn ghost sm" type="button" id="akEkle">+ Aksiyon ekle</button>' : ""}`;
+      T.innerHTML = `<div class="pr-form"><div class="pr-fbas"><b>DÜZELTİCİ / ÖNLEYİCİ FAALİYET FORMU</b><span class="note">${esc(p.no)} · ${esc(p.alan || "")}</span></div>
+        <div class="fgrid">
+          <div class="field"><label>Faaliyet türü</label><select id="dTip"${ro}>${["Düzeltici", "Önleyici"].map(x => opt(x, x, d.tip || "Düzeltici")).join("")}</select></div>
+          <div class="field"><label>Kaynak</label><select id="dKay"${ro}>${["İç uygunsuzluk", "Müşteri şikâyeti", "Tedarikçi", "İç denetim", "İSG", "Öneri / iyileştirme"].map(x => opt(x, x, d.kaynak || "İç uygunsuzluk")).join("")}</select></div>
+          <div class="field full"><label>1. Uygunsuzluğun tanımı</label><textarea id="dUy" rows="3"${ro}>${esc(d.uygunsuzluk ?? p.tanim ?? "")}</textarea></div>
+          <div class="field full"><label>2. Anlık (geçici) önlem</label><textarea id="dAn" rows="2"${ro}>${esc(d.anlik ?? p.anlik ?? "")}</textarea></div>
+          <div class="field full"><label>3. Kök neden <span class="note">(balık kılçığı ve 5 Neden analizinin sonucu)</span></label><textarea id="dKok" rows="2"${ro}>${esc(d.kokNeden || "")}</textarea>
+            ${(p.neden5 || []).filter(z => z.kok).length ? `<div class="note">5 Neden'den: ${(p.neden5 || []).filter(z => z.kok).map(z => `<button type="button" class="linkbtn" data-kokal="${esc(z.kok)}">${esc(z.kok)}</button>`).join(" · ")}</div>` : ""}</div>
+          <div class="field full"><label>4. Düzeltici / önleyici faaliyetler</label><div id="dAks">${aksHtml()}</div></div>
+          <div class="field"><label>5. Etkinlik doğrulama yöntemi</label><input id="dEy" value="${esc(d.etkinlikYontem || "")}" placeholder="Örn. 3 ay boyunca hata oranı takibi"${ro}></div>
+          <div class="field"><label>Sonuç</label><select id="dEt"${ro}>${[["", "Doğrulanmadı"], ["etkili", "Etkili"], ["etkisiz", "Etkisiz (yeni DÖF gerekli)"]].map(([k, l]) => opt(k, l, d.etkinlik || "")).join("")}</select></div>
+          <div class="field"><label>Doğrulama tarihi</label><input id="dEtT" type="date" value="${esc(d.etkinlikTarih || "")}"${ro}></div>
+          <div class="field"><label>Doğrulayan</label><select id="dEtK"${ro}>${opt("", "—", d.dogrulayan || "")}${P.map(n => opt(n, n, d.dogrulayan || "")).join("")}</select></div>
+          <div class="field full"><label>Açıklama / standartlaştırma (talimat, form, eğitim güncellemesi)</label><textarea id="dSt" rows="2"${ro}>${esc(d.standart || "")}</textarea></div>
+        </div>${kayBtn("dKay2")}</div>`;
+      const bagla = () => {
+        T.querySelectorAll("[data-ak]").forEach(el => el.onchange = el.oninput = () => { d.aksiyonlar[Number(el.dataset.ak)][el.dataset.k] = el.value; if (el.dataset.k === "durum" && el.value === "tamam") d.aksiyonlar[Number(el.dataset.ak)].bitis = TODAY; kirlet(); });
+        T.querySelectorAll("[data-aksil]").forEach(b => b.onclick = () => { d.aksiyonlar.splice(Number(b.dataset.aksil), 1); $("#dAks").innerHTML = aksHtml(); bagla(); kirlet(); });
+        const ae = $("#akEkle"); if (ae) ae.onclick = () => { d.aksiyonlar.push({ id: Date.now().toString(36), ne: "", kim: "", termin: p.hedef || "", durum: "acik" }); $("#dAks").innerHTML = aksHtml(); bagla(); kirlet(); const s = T.querySelectorAll('[data-k="ne"]'); if (s.length) s[s.length - 1].focus(); };
+      };
+      bagla(); T.querySelectorAll("textarea, input:not([data-ak]), select:not([data-ak])").forEach(el => el.addEventListener("input", kirlet));
+      T.querySelectorAll("[data-kokal]").forEach(b => b.onclick = () => { const k = $("#dKok"); k.value = k.value ? k.value + "\n" + b.dataset.kokal : b.dataset.kokal; kirlet(); });
+      const kb = $("#dKay2"); if (kb) kb.onclick = () => kaydet("dof", { ...d, tip: $("#dTip").value, kaynak: $("#dKay").value, uygunsuzluk: $("#dUy").value.trim(), anlik: $("#dAn").value.trim(), kokNeden: $("#dKok").value.trim(),
+        aksiyonlar: d.aksiyonlar.filter(a => (a.ne || "").trim()), etkinlikYontem: $("#dEy").value.trim(), etkinlik: $("#dEt").value, etkinlikTarih: $("#dEtT").value, dogrulayan: $("#dEtK").value, standart: $("#dSt").value.trim() }, "DÖF formu güncellendi");
+    } else if (st.tab === "a3") {
+      const a = p.a3 || {}, ak = prAks(p);
+      T.innerHTML = `<div class="pr-a3"><div class="pr-a3h"><div><b>A3 PROBLEM ÇÖZME</b><div class="note">${esc(p.no)} · ${esc(p.baslik)}</div></div><div class="note">Sorumlu: ${esc(p.sorumlu || "—")} · Ekip: ${(p.ekip || []).map(esc).join(", ") || "—"} · ${new Date(p.at || 0).toLocaleDateString("tr-TR")}</div></div>
+        <div class="pr-a3g">${PR_A3.map(([k, l, ph]) => `<section class="pr-a3k pr-a3-${k}"><h4>${esc(l)}</h4>
+          ${k === "analiz" ? `<div class="pr-a3mini">${prBalikSvg(p, true)}</div>` : ""}
+          ${k === "plan" ? `<table class="bsc-t"><thead><tr><th>Aksiyon</th><th>Sorumlu</th><th>Termin</th><th>Durum</th></tr></thead><tbody>${ak.map(x => `<tr><td>${esc(x.ne)}</td><td>${esc(x.kim || "")}</td><td>${x.termin ? fmtS(x.termin) : ""}</td><td>${x.durum === "tamam" ? "✓" : x.durum === "devam" ? "…" : "○"}</td></tr>`).join("") || '<tr><td colspan="4" class="note">DÖF formunda aksiyon yok</td></tr>'}</tbody></table>` : ""}
+          <textarea data-a3="${k}" rows="${k === "plan" ? 2 : 4}" placeholder="${esc(ph)}"${ro}>${esc(a[k] ?? (k === "mevcut" ? p.tanim || "" : k === "analiz" ? (p.dof || {}).kokNeden || "" : ""))}</textarea></section>`).join("")}</div>${kayBtn("a3Kay")}</div>`;
+      T.querySelectorAll("[data-a3]").forEach(el => el.addEventListener("input", kirlet));
+      const kb = $("#a3Kay"); if (kb) kb.onclick = () => { const o = {}; T.querySelectorAll("[data-a3]").forEach(el => { o[el.dataset.a3] = el.value.trim(); }); kaydet("a3", o, "A3 şeması güncellendi"); };
+    } else if (st.tab === "balik") {
+      const b = JSON.parse(JSON.stringify(p.balik || {})); PR_6M.forEach(([k]) => { b[k] = (b[k] || []).map(x => typeof x === "string" ? { t: x } : x); });
+      const ciz2 = () => {
+        T.innerHTML = `<div class="pr-balik"><div class="pr-bsvg" id="bSvg">${prBalikSvg({ ...p, balik: b })}</div>
+          <p class="note">Her kategoriye olası nedenleri yazın. Kök neden olma ihtimali yüksek olanları ★ ile işaretleyin; 5 Neden analizine aktarabilirsiniz.</p>
+          <div class="pr-6m">${PR_6M.map(([k, l]) => `<div class="pr-6k"><h4>${esc(l)}</h4>${(b[k] || []).map((x, i) => `<div class="pr-6r"><button type="button" class="pr-yil${x.y ? " on" : ""}" data-by="${k}:${i}" title="Olası kök neden"${ro}>★</button><input class="f" data-bt="${k}:${i}" value="${esc(x.t || "")}" maxlength="120"${ro}>${ed ? `<button type="button" class="btn ghost sm" data-bs="${k}:${i}" aria-label="Sil">×</button>` : ""}</div>`).join("")}
+            ${ed ? `<button type="button" class="btn ghost sm" data-be="${k}">+ Neden</button>` : ""}</div>`).join("")}</div>
+          ${ed ? `<div class="pr-kayw"><button class="btn ghost" type="button" id="b5">★ işaretlileri 5 Neden'e aktar</button><button class="btn pr-kay" type="button" id="bKay">Kaydet</button></div>` : ""}</div>`;
+        const svgY = () => { $("#bSvg").innerHTML = prBalikSvg({ ...p, balik: b }); };
+        T.querySelectorAll("[data-bt]").forEach(el => el.oninput = () => { const [k, i] = el.dataset.bt.split(":"); b[k][Number(i)].t = el.value; kirlet(); svgY(); });
+        T.querySelectorAll("[data-by]").forEach(el => el.onclick = () => { const [k, i] = el.dataset.by.split(":"); b[k][Number(i)].y = !b[k][Number(i)].y; kirlet(); ciz2(); });
+        T.querySelectorAll("[data-bs]").forEach(el => el.onclick = () => { const [k, i] = el.dataset.bs.split(":"); b[k].splice(Number(i), 1); kirlet(); ciz2(); });
+        T.querySelectorAll("[data-be]").forEach(el => el.onclick = () => { b[el.dataset.be].push({ t: "" }); kirlet(); ciz2(); const s = T.querySelectorAll(`[data-bt^="${el.dataset.be}:"]`); if (s.length) s[s.length - 1].focus(); });
+        const temiz = () => { const o = {}; PR_6M.forEach(([k]) => { o[k] = (b[k] || []).filter(x => (x.t || "").trim()).map(x => ({ t: x.t.trim(), ...(x.y ? { y: true } : {}) })); }); return o; };
+        const kb = $("#bKay"); if (kb) kb.onclick = () => kaydet("balik", temiz(), "Balık kılçığı güncellendi");
+        const b5 = $("#b5"); if (b5) b5.onclick = async () => { const Y = PR_6M.flatMap(([k, l]) => (b[k] || []).filter(x => x.y && (x.t || "").trim()).map(x => `${l}: ${x.t.trim()}`)); if (!Y.length) { toast("★ ile işaretli neden yok"); return; }
+          const N = (p.neden5 || []).slice(), var0 = new Set(N.map(z => z.bas)); Y.forEach(y => { if (!var0.has(y)) N.push({ bas: y, n: ["", "", "", "", ""], kok: "", onlem: "" }); });
+          try { await updateDoc(doc(fs, "problem", id), { balik: temiz(), neden5: N, updatedAt: Date.now(), updatedBy: ME.name, log: arrayUnion({ at: Date.now(), by: ME.name, t: "Balık kılçığından 5 Neden'e aktarıldı" }) }); st.kirli = false; st.tab = "neden"; toast("5 Neden'e aktarıldı"); setTimeout(ciz, 300); } catch (e) { toast(writeErr(e)); } };
+      };
+      ciz2();
+    } else if (st.tab === "neden") {
+      const N = JSON.parse(JSON.stringify(p.neden5 || [])); if (!N.length) N.push({ bas: p.baslik || "", n: ["", "", "", "", ""], kok: "", onlem: "" });
+      const ciz3 = () => {
+        T.innerHTML = `<div class="pr-neden"><p class="note">Problemden başlayarak her cevaba "Neden?" diye sorun. Kök nedene ulaştığınızda (genelde 5. sorudan önce) durun ve kök nedeni yazın. Her olası neden için ayrı zincir açılabilir.</p>
+          ${N.map((z, zi) => `<div class="pr-zn"><div class="pr-znh"><b>Zincir ${zi + 1}</b>${ed && N.length > 1 ? `<button type="button" class="btn ghost sm" data-zsil="${zi}">Zinciri sil</button>` : ""}</div>
+            <div class="pr-zr pr-zbas"><span>Problem / olası neden</span><input class="f" data-z="${zi}" data-zk="bas" value="${esc(z.bas || "")}"${ro}></div>
+            ${[0, 1, 2, 3, 4].map(i => `<div class="pr-zr"><span>${i + 1}. Neden?</span><input class="f" data-z="${zi}" data-zn="${i}" value="${esc((z.n || [])[i] || "")}" placeholder="${i === 0 ? "Çünkü…" : "Peki bu neden oldu?"}"${ro}></div>`).join("")}
+            <div class="pr-zr pr-zkok"><span>Kök neden</span><input class="f" data-z="${zi}" data-zk="kok" value="${esc(z.kok || "")}"${ro}></div>
+            <div class="pr-zr"><span>Önlem</span><input class="f" data-z="${zi}" data-zk="onlem" value="${esc(z.onlem || "")}"${ro}></div></div>`).join("")}
+          ${ed ? `<div class="pr-kayw"><button class="btn ghost" type="button" id="zEkle">+ Yeni zincir</button><button class="btn ghost" type="button" id="zDof">Kök nedenleri ve önlemleri DÖF'e aktar</button><button class="btn pr-kay" type="button" id="zKay">Kaydet</button></div>` : ""}</div>`;
+        T.querySelectorAll("[data-z]").forEach(el => el.oninput = () => { const z = N[Number(el.dataset.z)]; if (el.dataset.zn != null) { z.n = z.n || []; z.n[Number(el.dataset.zn)] = el.value; } else z[el.dataset.zk] = el.value; kirlet(); });
+        T.querySelectorAll("[data-zsil]").forEach(b => b.onclick = () => { N.splice(Number(b.dataset.zsil), 1); kirlet(); ciz3(); });
+        const ze = $("#zEkle"); if (ze) ze.onclick = () => { N.push({ bas: "", n: ["", "", "", "", ""], kok: "", onlem: "" }); kirlet(); ciz3(); };
+        const temiz = () => N.map(z => ({ bas: (z.bas || "").trim(), n: [0, 1, 2, 3, 4].map(i => ((z.n || [])[i] || "").trim()), kok: (z.kok || "").trim(), onlem: (z.onlem || "").trim() })).filter(z => z.bas || z.n.some(Boolean) || z.kok);
+        const zk = $("#zKay"); if (zk) zk.onclick = () => kaydet("neden5", temiz(), "5 Neden analizi güncellendi");
+        const zd = $("#zDof"); if (zd) zd.onclick = async () => { const Z = temiz(), K = Z.filter(z => z.kok); if (!K.length) { toast("Kök neden yazılmış zincir yok"); return; }
+          const d = JSON.parse(JSON.stringify(p.dof || {})); d.aksiyonlar = d.aksiyonlar || [];
+          const kok = [...new Set([...(d.kokNeden ? [d.kokNeden] : []), ...K.map(z => z.kok)])].join("\n");
+          const varA = new Set(d.aksiyonlar.map(a => a.ne)); K.filter(z => z.onlem && !varA.has(z.onlem)).forEach(z => d.aksiyonlar.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), ne: z.onlem, kim: p.sorumlu || "", termin: p.hedef || "", durum: "acik" }));
+          try { await updateDoc(doc(fs, "problem", id), { neden5: Z, dof: { ...d, kokNeden: kok }, updatedAt: Date.now(), updatedBy: ME.name, log: arrayUnion({ at: Date.now(), by: ME.name, t: "5 Neden sonuçları DÖF formuna aktarıldı" }) }); st.kirli = false; st.tab = "dof"; toast("DÖF formuna aktarıldı"); setTimeout(ciz, 300); } catch (e) { toast(writeErr(e)); } };
+      };
+      ciz3();
+    } else {
+      T.innerHTML = `<div class="pr-log">${(p.log || []).slice().reverse().map(l => `<div class="pr-logr"><span class="num">${new Date(l.at).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}</span><b>${esc(l.by || "")}</b><span>${esc(l.t || "")}</span></div>`).join("") || '<p class="note">Kayıt yok</p>'}</div>
+        ${isAdmin() ? '<div class="pr-kayw"><button class="btn ghost sm" type="button" id="prSil" style="color:var(--bad,#b42318)">Problemi sil</button></div>' : ""}`;
+      const sl = $("#prSil"); if (sl) sl.onclick = async () => { if (!confirm(`${p.no} silinsin mi? Bu işlem geri alınamaz.`)) return; try { await deleteDoc(doc(fs, "problem", id)); PR.acik = null; closeDrawer(); toast("Silindi"); } catch (e) { toast(writeErr(e)); } };
+    }
+  };
+  PR.acik = { id, yenile: () => { if (!st.kirli) ciz(); } };
+  ciz();
+}
+// Balık kılçığı çizimi (SVG): sağda problem (balık başı), üstte İnsan-Makine-Malzeme, altta Metot-Ölçüm-Çevre
+function prBalikSvg(p, mini) {
+  const b = p.balik || {}, W = 1000, H = 420, y0 = H / 2, x0 = 40, xh = 800;
+  const kesil = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+  let s = `<svg viewBox="0 0 ${W} ${H}" class="pr-fish" role="img" aria-label="Balık kılçığı diyagramı" xmlns="http://www.w3.org/2000/svg">
+    <line x1="${x0}" y1="${y0}" x2="${xh}" y2="${y0}" stroke="#1C4E9A" stroke-width="5"/>
+    <path d="M${xh} ${y0 - 70} L${W - 10} ${y0 - 70} L${W - 10} ${y0 + 70} L${xh} ${y0 + 70} Z" fill="#1C4E9A"/>
+    <foreignObject x="${xh + 8}" y="${y0 - 64}" width="${W - xh - 26}" height="128"><div xmlns="http://www.w3.org/1999/xhtml" style="color:#fff;font:600 15px/1.25 system-ui,sans-serif;display:flex;align-items:center;height:128px;overflow:hidden">${esc(kesil(p.baslik, 90))}</div></foreignObject>`;
+  PR_6M.forEach(([k, l], i) => {
+    const ust = i < 3, j = i % 3, xb = 240 + j * 205, xt = xb + 115, yt = ust ? 40 : H - 40;
+    s += `<line x1="${xb}" y1="${yt}" x2="${xt}" y2="${y0}" stroke="#4FC3D9" stroke-width="3"/>
+      <rect x="${xb - 55}" y="${ust ? yt - 30 : yt + 2}" width="110" height="28" rx="6" fill="#1C4E9A"/><text x="${xb}" y="${ust ? yt - 11 : yt + 21}" text-anchor="middle" fill="#fff" font-size="15" font-weight="700" font-family="system-ui,sans-serif">${esc(l)}</text>`;
+    const L = (b[k] || []).map(x => typeof x === "string" ? { t: x } : x).filter(x => (x.t || "").trim()).slice(0, mini ? 3 : 6);
+    L.forEach((x, n) => { const f = (n + 1) / (L.length + 1), xx = xb + (xt - xb) * f, yy = yt + (y0 - yt) * f;
+      s += `<line x1="${xx - 6}" y1="${yy}" x2="${xx - 40}" y2="${yy}" stroke="#94a3b8" stroke-width="1.5"/><text x="${xx - 44}" y="${yy + 4}" text-anchor="end" font-size="12.5" font-family="system-ui,sans-serif" fill="${x.y ? "#b42318" : "#1f2937"}" font-weight="${x.y ? 700 : 400}">${x.y ? "★ " : ""}${esc(kesil(x.t, 24))}</text>`; });
+  });
+  return s + "</svg>";
+}
+// Yazdırma: seçili sekme (Genel → hepsi) A4/A3 düzeninde yeni pencerede
+function prYazdir(p, tab) {
+  if (!p) return;
+  const e = esc, d = p.dof || {}, a = p.a3 || {}, ak = d.aksiyonlar || [];
+  const bas = `<div class="h"><div><div class="k">KAR-MEN AIRTECH</div><h1>{T}</h1></div><div class="m"><b>${e(p.no)}</b><br>${e(p.baslik)}<br>Sorumlu: ${e(p.sorumlu || "—")} · Ekip: ${(p.ekip || []).map(e).join(", ") || "—"}<br>Açılış: ${new Date(p.at || 0).toLocaleDateString("tr-TR")} · Durum: ${e(prDurAd(p.durum))}</div></div>`;
+  const aksT = `<table><tr><th>#</th><th>Aksiyon</th><th>Sorumlu</th><th>Termin</th><th>Durum</th></tr>${ak.map((x, i) => `<tr><td>${i + 1}</td><td>${e(x.ne)}</td><td>${e(x.kim || "")}</td><td>${x.termin ? fmtS(x.termin) : ""}</td><td>${x.durum === "tamam" ? "Tamamlandı" : x.durum === "devam" ? "Devam ediyor" : "Açık"}</td></tr>`).join("") || '<tr><td colspan="5">—</td></tr>'}</table>`;
+  const kut = (l, t) => `<div class="b"><h3>${e(l)}</h3><p>${e(t || "—")}</p></div>`;
+  const dofH = bas.replace("{T}", "DÜZELTİCİ / ÖNLEYİCİ FAALİYET FORMU") + `<div class="g2">${kut("Faaliyet türü", d.tip)}${kut("Kaynak", d.kaynak)}</div>${kut("1. Uygunsuzluğun tanımı", d.uygunsuzluk ?? p.tanim)}${kut("2. Anlık önlem", d.anlik ?? p.anlik)}${kut("3. Kök neden", d.kokNeden)}
+    <div class="b"><h3>4. Faaliyetler</h3>${aksT}</div><div class="g2">${kut("5. Etkinlik doğrulama yöntemi", d.etkinlikYontem)}${kut("Sonuç", d.etkinlik === "etkili" ? "Etkili" : d.etkinlik === "etkisiz" ? "Etkisiz" : "Doğrulanmadı")}</div>
+    <div class="g2">${kut("Doğrulama tarihi / doğrulayan", (d.etkinlikTarih ? fmtS(d.etkinlikTarih) : "—") + " · " + (d.dogrulayan || "—"))}${kut("Standartlaştırma", d.standart)}</div>
+    <div class="imza"><div>Hazırlayan<br><br>${e(p.sorumlu || "")}</div><div>Onaylayan<br><br>&nbsp;</div></div>`;
+  const a3H = bas.replace("{T}", "A3 PROBLEM ÇÖZME") + `<div class="a3">${PR_A3.map(([k, l]) => `<div class="b a3-${k}"><h3>${e(l)}</h3>${k === "analiz" ? `<div class="fish">${prBalikSvg(p, true)}</div>` : ""}${k === "plan" ? aksT : ""}<p>${e(a[k] ?? (k === "mevcut" ? p.tanim || "" : ""))}</p></div>`).join("")}</div>`;
+  const balH = bas.replace("{T}", "BALIK KILÇIĞI (ISHIKAWA) ANALİZİ") + `<div class="fish">${prBalikSvg(p)}</div><div class="g3">${PR_6M.map(([k, l]) => `<div class="b"><h3>${e(l)}</h3><ul>${((p.balik || {})[k] || []).map(x => `<li>${x.y ? "★ " : ""}${e(x.t || x)}</li>`).join("") || "<li>—</li>"}</ul></div>`).join("")}</div>`;
+  const nedH = bas.replace("{T}", "5 NEDEN ANALİZİ") + (p.neden5 || []).map((z, i) => `<div class="b"><h3>Zincir ${i + 1}: ${e(z.bas)}</h3><table>${(z.n || []).map((n, j) => n ? `<tr><th style="width:110px">${j + 1}. Neden?</th><td>${e(n)}</td></tr>` : "").join("")}<tr><th>Kök neden</th><td><b>${e(z.kok || "—")}</b></td></tr><tr><th>Önlem</th><td>${e(z.onlem || "—")}</td></tr></table></div>`).join("");
+  const genH = bas.replace("{T}", "PROBLEM KAYDI") + `<div class="g2">${kut("Alan / yer", [p.alan, p.yer].filter(Boolean).join(" · "))}${kut("Öncelik / hedef", prOncAd(p.oncelik) + " · " + (p.hedef ? fmtS(p.hedef) : "—"))}</div>${kut("Problem tanımı", p.tanim)}${kut("Anlık önlem", p.anlik)}`;
+  const sayfa = tab === "dof" ? [dofH] : tab === "a3" ? [a3H] : tab === "balik" ? [balH] : tab === "neden" ? [nedH] : [genH, dofH, balH, nedH, a3H];
+  const w = window.open("", "_blank"); if (!w) { toast("Açılır pencereye izin verin"); return; }
+  w.document.write(`<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><title>${e(p.no)} · ${e(p.baslik)}</title><style>
+    @page{size:${tab === "a3" ? "A3 landscape" : "A4"};margin:12mm} body{font:12px/1.4 system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:0} .pg{page-break-after:always} .pg:last-child{page-break-after:auto}
+    .h{display:flex;justify-content:space-between;gap:16px;border-bottom:3px solid #1C4E9A;padding-bottom:8px;margin-bottom:10px} .h .k{color:#1C4E9A;font-weight:800;letter-spacing:.08em;font-size:11px} h1{margin:2px 0;font-size:20px;color:#1C4E9A} .h .m{text-align:right;font-size:11px}
+    .b{border:1px solid #cbd5e1;border-radius:6px;padding:6px 8px;margin-bottom:8px;break-inside:avoid} .b h3{margin:0 0 4px;font-size:12px;color:#1C4E9A;text-transform:uppercase;letter-spacing:.03em} .b p{margin:0;white-space:pre-wrap}
+    .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px} .g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px} table{width:100%;border-collapse:collapse} th,td{border:1px solid #cbd5e1;padding:3px 5px;text-align:left;vertical-align:top} th{background:#eef2f9}
+    .a3{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(4,auto);gap:8px} .a3-onlem{grid-column:2;grid-row:1} .a3-plan{grid-column:2;grid-row:2} .a3-takip{grid-column:2;grid-row:3}
+    .fish svg{width:100%;height:auto} .imza{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:24px} .imza div{border-top:1px solid #111;padding-top:4px;min-height:50px} ul{margin:0;padding-left:16px}
+  </style></head><body>${sayfa.map(x => `<div class="pg">${x}</div>`).join("")}<script>setTimeout(()=>print(),400)<\/script></body></html>`);
+  w.document.close();
 }
 function utTile(m) {
   const L = utList(), o = utOgr(), n = L.filter(u => o.has(u.id)).length, q = (UT.eg || {}).quiz;
