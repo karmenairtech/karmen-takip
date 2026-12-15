@@ -1960,3 +1960,4 @@ html.mescihaz,html.mescihaz body{overscroll-behavior-y:contain}
 .pr-log{display:flex;flex-direction:column;gap:4px}.pr-logr{display:grid;grid-template-columns:140px 180px 1fr;gap:10px;font-size:13px;padding:4px 0;border-bottom:1px solid var(--line)}
 .pr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
 .pr-kpi{background:var(--surface,#fff);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.pr-kpi .k{font-size:12px;color:var(--ink-3)}.pr-kpi .v{font-size:24px;font-weight:800}.pr-kpi .v.bad{color:#b42318}.pr-kpi .v.ok{color:#1a7f37}.pr-kpi .s{font-size:12px;color:var(--ink-3)}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}
