@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "138"; TSH.o.v = APP_V;
+const APP_V = "139"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -7195,7 +7195,7 @@ function renderCV() {
   const mavi = CV.view === "mavi", L0 = L.filter(c => c.tur === CV.view);
   if (!L0.length) {
     v.innerHTML = `<div class="empty"><h3>Henüz ${mavi ? "mavi yaka" : "beyaz yaka"} aday kaydı yok</h3><p>İş görüşmesine gelen ya da başvuru yapan adayları kaydedin; varsa PDF CV'yi (ya da telefonla çekilmiş CV fotoğrafını) kayda ekleyin. Görüşme notları ve puanlar kayıt içinde tutulur, olumlu adaylar havuzda bekler, işe alınan aday tek tuşla Personel Takip'e aktarılır.</p>
-      ${can("cv.edit") ? `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" id="cvE1" type="button">+ Aday ekle</button>${!L.some(c => c.deneme) ? '<button class="btn ghost" id="cvE2" type="button">Deneme adayları ekle</button>' : ""}</div>` : ""}</div>`;
+      ${can("cv.edit") ? `<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button class="btn" id="cvE1" type="button">+ Aday ekle</button><a class="btn ghost" href="formlar/Kar-Men_Is_Basvuru_Formu.pdf" target="_blank" rel="noopener" title="Elle doldurulacak boş iş başvuru formu · yazdırıp adaya verin">Başvuru formu (PDF)</a>${!L.some(c => c.deneme) ? '<button class="btn ghost" id="cvE2" type="button">Deneme adayları ekle</button>' : ""}</div>` : ""}</div>`;
     const b1 = $("#cvE1"); if (b1) b1.onclick = () => cvOpen(null, CV.view);
     const b2 = $("#cvE2"); if (b2) b2.onclick = cvSeed; return;
   }
@@ -7207,7 +7207,7 @@ function renderCV() {
       <select class="f${F.alt ? " on" : ""}" id="cvAlt" aria-label="${mavi ? "Meslek" : "Eğitim"}"><option value="">${mavi ? "Tüm meslekler" : "Tüm eğitim düzeyleri"}</option>${alts.map(p => opt(p, p, F.alt)).join("")}</select>
       <select class="f${F.puan ? " on" : ""}" id="cvPu" aria-label="Puan">${[["", "Tüm puanlar"], ["4", "4 ve üstü"], ["3", "3 ve üstü"], ["0", "Puanlanmamış"]].map(([a, l]) => opt(a, l, F.puan)).join("")}</select>
       <input class="f" id="cvQ" type="search" placeholder="Ad, telefon, pozisyon, ${mavi ? "makine, belge" : "okul, yazılım"} ara…" aria-label="Adaylarda ara" value="${esc(F.q)}"></div>
-    <div class="filters"><span class="sortinfo" id="cvInfo"></span><button type="button" class="btn ghost sm" id="cvCsv">Excel'e aktar</button>${ex.length && can("cv.delete") ? `<button type="button" class="btn ghost sm dangerb" id="cvExp">Süresi dolan ${ex.length} kaydı sil</button>` : ""}${L.some(c => c.deneme) && can("cv.delete") ? '<button type="button" class="btn ghost sm dangerb" id="cvUns">Deneme adaylarını sil</button>' : ""}</div></div>
+    <div class="filters"><span class="sortinfo" id="cvInfo"></span><a class="btn ghost sm" href="formlar/Kar-Men_Is_Basvuru_Formu.pdf" target="_blank" rel="noopener" title="Elle doldurulacak boş iş başvuru formu · yazdırıp adaya verin">Başvuru formu (PDF)</a><button type="button" class="btn ghost sm" id="cvCsv">Excel'e aktar</button>${ex.length && can("cv.delete") ? `<button type="button" class="btn ghost sm dangerb" id="cvExp">Süresi dolan ${ex.length} kaydı sil</button>` : ""}${L.some(c => c.deneme) && can("cv.delete") ? '<button type="button" class="btn ghost sm dangerb" id="cvUns">Deneme adaylarını sil</button>' : ""}</div></div>
     <div id="cvList"></div>`;
   const rowsOf = () => { const q = skNorm(F.q.trim());
     return L0.filter(c => (F.dur === "tum" || (F.dur === "aktif" ? CV_AKTIF.includes(c.durum) : F.dur === "sure" ? cvExpired(c) : c.durum === F.dur))
