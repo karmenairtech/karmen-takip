@@ -1968,3 +1968,5 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .setab tbody tr[data-sek]{cursor:pointer}.setab tbody tr[data-sek]:hover td{background:var(--surface-2,#f5f7fb)}
 .setab tbody tr.on td{background:color-mix(in srgb,var(--brand) 8%,transparent)}.setab tr.top td{font-weight:700;border-top:2px solid var(--line)}
 .seh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:4px 0 10px}.seh h3{margin:0;font-size:17px}
+.seek{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin-bottom:14px;max-height:50vh;overflow:auto}
+.seh .r{display:flex;gap:8px}

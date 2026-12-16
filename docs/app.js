@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "140"; TSH.o.v = APP_V;
+const APP_V = "141"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -3485,7 +3485,7 @@ const skNorm = s => String(s || "").toLocaleLowerCase("tr").normalize("NFC");
 const skBestTok = q => { const t = skNorm(q).split(/[^0-9a-zçğıöşü]+/).filter(Boolean); return (t.filter(x => /\d/.test(x)).sort((a, b) => b.length - a.length)[0] || t.sort((a, b) => b.length - a.length)[0] || skNorm(q)).slice(0, 11); };
 // Müşteri iskontosu = genel müşteri iskontosu (herkese %40) + özel müşteri iskontosu
 // Satış sorumlusu: Yetkilendirme'de "Satış ekibi" işaretli kişiler (kimse işaretli değilse tüm kullanıcılar)
-const satisEkip = () => { const M = Object.values(state.access || {}).filter(e => e && e.name), S = M.filter(e => e.satis); return sortTr((S.length ? S : M).map(e => e.name)); };
+const satisEkip = () => sortTr(Object.values(state.access || {}).filter(e => e && e.name && e.satis).map(e => e.name));
 const crSatisSor = c => (c && c.satisSor) || "";
 // Belgenin satış sorumlusu: kayıtta yazılı olan, yoksa carinin bugünkü sorumlusu
 const belgeSatisSor = x => (x && x.satisSor) || crSatisSor(crFind(x && x.cariId)) || "";
@@ -8813,7 +8813,7 @@ function tkOpen(id) {
       </div>
       <div class="df"><span>${can("sp.delete") && !t.siparisId ? '<button class="btn danger" id="tkDel" type="button">Sil</button>' : ""}</span><div class="r">
         ${ed && ["gonderildi", "suresi"].includes(d) ? '<button class="btn ghost" id="tkOk" type="button">Müşteri onayladı</button><button class="btn ghost dangerb" id="tkLost" type="button">Kaybedildi</button>' : ""}
-        ${ed && !t.siparisId ? `<button class="btn ghost" id="tkEd" type="button">${t.durum === "taslak" ? "Düzenle" : "Revizyon yap"}</button>` : ""}<button class="btn ghost" id="tkC" type="button">Kapat</button></div></div>
+        ${ed && !t.siparisId ? `<button class="btn ghost" id="tkEd" type="button">${t.durum === "taslak" ? "Düzenle" : "Revizyon yap"}</button>` : ""}<button class="btn ghost" type="button" data-ts="xlsx">Excel olarak indir</button><button class="btn ghost" id="tkC" type="button">Kapat</button></div></div>
     </aside>`;
     $("#scrim").onclick = closeDrawer; $("#tkX").onclick = closeDrawer; $("#tkC").onclick = closeDrawer;
     (t.kalemler || []).forEach(async (k, i) => { const u = await tkFoto(k); const el = document.querySelector(`#drawerHost [data-th="${i}"]`); if (el && u) el.innerHTML = `<img src="${u}" alt="">`; });
@@ -8916,6 +8916,7 @@ async function tkSend(t, kanal) {
   const name = `${t.no}-${tkRevAd(t.rev)}.pdf`;
   try {
     if (kanal === "pdf") { toast("PDF hazırlanıyor…"); await pdfGoster(await tkPdf(t), name); return; }
+    if (kanal === "xlsx") { toast("Excel hazırlanıyor…"); saveFile(await tkXlsx(t), `${t.no}-${tkRevAd(t.rev)}.xlsx`); return; }
     const c = crFind(t.cariId), al = await aliciSec(kanal, c, [{ ad: t.yetkili, tel: t.tel, eposta: t.eposta, not: "Teklifteki yetkili" }]); if (!al) return;
     toast("PDF hazırlanıyor…"); const blob = await tkPdf(t), F = tkCfg().firma.unvan, en = t.dil === "EN", T = tkTot(t.kalemler);
     const hit = al.ad ? (en ? `Dear ${al.ad},` : `Sayın ${al.ad},`) : en ? "Dear Sir/Madam," : "Merhaba,";
@@ -9023,6 +9024,144 @@ async function tkPdf(t) {
   void stamp; void foot;
   return jpegPagesToPdf(pages.map(pg => pg.toDataURL("image/jpeg", 0.9)), W, H);
 }
+/* ================= Teklif · Excel taslağı (.xlsx, dış kütüphane yok) =================
+   Formüllü: birim fiyat = liste × (1 − iskonto), tutar = miktar × birim fiyat, toplamlar SUM. */
+const XL_CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const xlCrc = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = XL_CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function xlZip(files) { // sıkıştırmasız (store) zip
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  files.forEach(f => { const name = enc.encode(f.name), data = typeof f.data === "string" ? enc.encode(f.data) : f.data, crc = xlCrc(data);
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint16(10, 0, true); h.setUint16(12, 0x21, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, 0, true); c.setUint16(14, 0x21, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    cen.push(new Uint8Array(c.buffer), name); off += 30 + name.length + data.length; });
+  const cs = cen.reduce((a, u) => a + u.length, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+const xlEsc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
+const xlCol = n => { let s = ""; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+async function tkXlsx(t) {
+  const en = t.dil === "EN", C = tkCfg(), FI = C.firma, T = tkTot(t.kalemler), K = t.kalemler || [];
+  const L = en ? { baslik: "QUOTATION", musteri: "CUSTOMER", bilgi: "QUOTATION DETAILS", firma: "Company", yetkili: "Contact person", tel: "Phone", ep: "E-mail", adr: "Address", san: "Site / project", no: "Quotation no", tarih: "Date", gec: "Valid until", tes: "Delivery time", tt: "Delivery terms", od: "Payment", pb: "Currency",
+      th: ["#", "CODE", "PRODUCT", "COLOR", "QTY", "UNIT", "LIST PRICE", "DISC. %", "UNIT PRICE", "AMOUNT", "VAT %"], liste: "List total", isk: "Discount", ara: "Subtotal (excl. VAT)", kdv: "VAT", genel: "GRAND TOTAL", not: "NOTE", notlar: "TERMS AND CONDITIONS", banka: "BANK ACCOUNTS", hz: "PREPARED BY", on: "ACCEPTED BY (stamp / signature)", gun: "days" }
+    : { baslik: "TEKLİF", musteri: "MÜŞTERİ BİLGİLERİ", bilgi: "TEKLİF BİLGİLERİ", firma: "Firma", yetkili: "Yetkili", tel: "Telefon", ep: "E-posta", adr: "Adres", san: "Şantiye / proje", no: "Teklif no", tarih: "Teklif tarihi", gec: "Geçerlilik", tes: "Teslim süresi", tt: "Teslim şekli", od: "Ödeme", pb: "Para birimi",
+      th: ["#", "STOK KODU", "ÜRÜN", "RENK", "MİKTAR", "BİRİM", "LİSTE FİYATI", "İSK. %", "BİRİM FİYAT", "TUTAR", "KDV %"], liste: "Liste toplamı", isk: "İskonto", ara: "Ara toplam (KDV hariç)", kdv: "KDV", genel: "GENEL TOPLAM", not: "NOT", notlar: "GENEL ŞARTLAR", banka: "BANKA HESAP BİLGİLERİ", hz: "TEKLİFİ HAZIRLAYAN", on: "TEKLİFİ ONAYLAYAN (kaşe / imza)", gun: "gün" };
+  const sym = { TRY: '"₺"', USD: '"$"', EUR: '"€"', GBP: '"£"' }[t.pb || "TRY"] || `"${xlEsc(t.pb)} "`;
+  const bitis = t.tarih ? new Date((dnum(t.tarih) + Number(t.gecerlilik || 0)) * 864e5).toISOString().slice(0, 10) : "";
+  // stiller
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00\\ ${xlEsc(sym)}"/><numFmt numFmtId="165" formatCode="#,##0.###"/><numFmt numFmtId="166" formatCode="0.##"/></numFmts>
+<fonts count="9"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><b/><sz val="22"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><sz val="10"/><color rgb="FFCFE6FB"/><name val="Arial"/></font>
+<font><b/><sz val="10"/><color rgb="FF0F6FD1"/><name val="Arial"/></font><font><sz val="9"/><color rgb="FF8A93A3"/><name val="Arial"/></font><font><b/><sz val="9"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFB42318"/><name val="Arial"/></font></fonts>
+<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0A0F17"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F6FD1"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF3F6FA"/></patternFill></fill></fills>
+<borders count="3"><border/><border><bottom style="thin"><color rgb="FFDFE5EE"/></bottom></border><border><left style="thin"><color rgb="FFDFE5EE"/></left><right style="thin"><color rgb="FFDFE5EE"/></right><top style="thin"><color rgb="FFDFE5EE"/></top><bottom style="thin"><color rgb="FFDFE5EE"/></bottom></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="21">
+<xf/>
+<xf fontId="2" fillId="2" applyFont="1" applyFill="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf fontId="3" fillId="2" applyFont="1" applyFill="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf fillId="2" applyFill="1"/>
+<xf fontId="4" fillId="4" applyFont="1" applyFill="1"><alignment vertical="center"/></xf>
+<xf fontId="5" fillId="4" applyFont="1" applyFill="1"><alignment vertical="top"/></xf>
+<xf fillId="4" applyFill="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf fontId="6" fillId="3" borderId="2" applyFont="1" applyFill="1" applyBorder="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+<xf borderId="1" applyBorder="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf borderId="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="164" borderId="1" applyNumberFormat="1" applyBorder="1"><alignment vertical="center"/></xf>
+<xf numFmtId="165" borderId="1" applyNumberFormat="1" applyBorder="1"><alignment vertical="center"/></xf>
+<xf numFmtId="166" borderId="1" applyNumberFormat="1" applyBorder="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf fontId="1" applyFont="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="164" fontId="1" applyNumberFormat="1" applyFont="1"><alignment vertical="center"/></xf>
+<xf fontId="7" fillId="2" applyFont="1" applyFill="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="164" fontId="7" fillId="2" applyNumberFormat="1" applyFont="1" applyFill="1"><alignment vertical="center"/></xf>
+<xf><alignment vertical="top" wrapText="1"/></xf>
+<xf fontId="4" applyFont="1"/>
+<xf numFmtId="164" fontId="1" borderId="1" applyNumberFormat="1" applyFont="1" applyBorder="1"><alignment vertical="center"/></xf>
+<xf numFmtId="164" fontId="8" applyNumberFormat="1" applyFont="1"><alignment vertical="center"/></xf>
+</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`.replace(/<cellXfs[\s\S]*<\/cellXfs>/, B => B.replace(/<xf\b([^>]*?)(\/?)>/g, (m, at, sl) => `<xf${["numFmtId", "fontId", "fillId", "borderId"].map(k => at.includes(k + "=") ? "" : ` ${k}="0"`).join("")}${at}${at.includes("xfId") ? "" : ' xfId="0"'}${sl}>`));
+  const S = { title: 1, band: 2, bandE: 3, sec: 4, key: 5, val: 6, th: 7, txt: 8, ctr: 9, para: 10, qty: 11, pct: 12, totL: 13, totV: 14, genL: 15, genV: 16, wrap: 17, h: 18, tut: 19, iskV: 20 };
+  const rows = new Map(), merges = [], hts = {};
+  const put = (r, c, v, s, f) => { if (!rows.has(r)) rows.set(r, []); const R = rows.get(r), i = R.findIndex(x => x.c === c), o = { c, v, s, f }; if (i >= 0) R[i] = o; else R.push(o); };
+  const merge = (r1, c1, r2, c2) => merges.push(`${xlCol(c1)}${r1}:${xlCol(c2)}${r2}`);
+  const LAST = 10; // A..K
+  // başlık bandı (1-4)
+  for (let r = 1; r <= 4; r++) { for (let c = 0; c <= LAST; c++) put(r, c, null, S.bandE); hts[r] = r === 2 ? 30 : 20; }
+  for (let c = 6; c <= LAST; c++) { put(2, c, c === 6 ? L.baslik : null, S.title); put(3, c, c === 6 ? `${t.no || ""} · ${tkRevAd(t.rev)}` : null, S.band); }
+  merge(2, 6, 2, LAST); merge(3, 6, 3, LAST);
+  // bilgi blokları (6..)
+  let r = 6; const sol = [[L.firma, t.cariAd], [L.yetkili, t.yetkili], [L.tel, t.tel], [L.ep, t.eposta], [L.adr, t.adres], [L.san, t.santiye]].filter(x => x[1]);
+  const sag = [[L.no, `${t.no || ""} · ${tkRevAd(t.rev)}`], [L.tarih, fmtS(t.tarih)], [L.gec, bitis ? `${fmtS(bitis)} (${t.gecerlilik} ${L.gun})` : ""], [L.tes, t.teslimSure], [L.tt, t.teslimTur], [L.od, t.odeme], [L.pb, t.pb]].filter(x => x[1]);
+  const fillRow = (rr, c1, c2, s) => { for (let c = c1; c <= c2; c++) put(rr, c, null, s); };
+  fillRow(r, 0, 4, S.sec); fillRow(r, 6, LAST, S.sec); rows.get(r).find(x => x.c === 0).v = L.musteri; rows.get(r).find(x => x.c === 6).v = L.bilgi; hts[r] = 22; r++;
+  const n = Math.max(sol.length, sag.length);
+  for (let i = 0; i < n; i++, r++) {
+    fillRow(r, 0, 4, S.val); fillRow(r, 6, LAST, S.val); const R0 = rows.get(r);
+    if (sol[i]) { R0.find(x => x.c === 0).v = sol[i][0]; R0.find(x => x.c === 0).s = S.key; R0.find(x => x.c === 2).v = sol[i][1]; merge(r, 0, r, 1); merge(r, 2, r, 4); }
+    if (sag[i]) { R0.find(x => x.c === 6).v = sag[i][0]; R0.find(x => x.c === 6).s = S.key; R0.find(x => x.c === 8).v = sag[i][1]; merge(r, 6, r, 7); merge(r, 8, r, LAST); }
+    const uz = Math.max(sol[i] ? String(sol[i][1]).length / 40 : 0, sag[i] ? String(sag[i][1]).length / 34 : 0); if (uz > 1) hts[r] = 14 * Math.ceil(uz);
+  }
+  r += 1;
+  // kalemler
+  const th = r; L.th.forEach((h, c) => put(r, c, h, S.th)); hts[r] = 26; r++;
+  const ilk = r;
+  K.forEach((k, i) => { const ad = en && k.adEn ? k.adEn : k.ad, alt = [spVarAd({ ...k, ozel: "" }), k.ozel ? (en ? "Note: " : "Not: ") + k.ozel : ""].filter(Boolean).join(" · ");
+    const rn = k.renk ? (spBoyali(k.renk) ? "RAL " + k.renk.kod : String(k.renk.yuzey || "").replace(/\s*\(boyasız\)/i, "")) : "";
+    put(r, 0, i + 1, S.ctr); put(r, 1, k.kod || "", S.txt); put(r, 2, ad + (alt ? "\n" + alt : ""), S.txt); put(r, 3, rn, S.txt); put(r, 4, Number(k.miktar) || 0, S.qty); put(r, 5, k.birim || "", S.ctr);
+    put(r, 6, k.liste != null && k.liste !== "" ? Number(k.liste) : null, S.para); put(r, 7, Number(k.isk) || 0, S.pct);
+    put(r, 8, null, S.para, `IF(G${r}="","",G${r}*(1-H${r}/100))`); put(r, 9, null, S.tut, `IF(I${r}="","",E${r}*I${r})`); put(r, 10, Number(k.kdv ?? 20), S.pct);
+    hts[r] = Math.max(1, Math.ceil(String(ad).length / 46) + (alt ? Math.ceil(alt.length / 52) : 0)) * 13 + 8; r++; });
+  const son = Math.max(ilk, r - 1); if (!K.length) r++;
+  r++;
+  // toplamlar
+  const tot = (lab, f, sv, sl) => { put(r, 7, lab, sl || S.totL); merge(r, 7, r, 8); put(r, 8, null, sl || S.totL); put(r, 9, null, sv || S.totV, f); r++; };
+  const lsR = r; tot(L.liste, `SUMPRODUCT(E${ilk}:E${son},G${ilk}:G${son})`);
+  put(r, 7, null, S.totL, `"${L.isk} (%"&FIXED(IF(J${lsR}=0,0,(J${lsR}-SUM(J${ilk}:J${son}))/J${lsR}*100),2)&")"`); put(r, 8, null, S.totL); merge(r, 7, r, 8); put(r, 9, null, S.iskV, `-(J${lsR}-SUM(J${ilk}:J${son}))`); r++;
+  const araR = r; tot(L.ara, `SUM(J${ilk}:J${son})`);
+  const kdvR = r; tot(L.kdv, `SUMPRODUCT(J${ilk}:J${son},K${ilk}:K${son})/100`);
+  hts[r] = 24; for (let c = 7; c <= 9; c++) put(r, c, null, c === 9 ? S.genV : S.genL); rows.get(r).find(x => x.c === 7).v = L.genel; rows.get(r).find(x => x.c === 9).f = `J${araR}+J${kdvR}`; merge(r, 7, r, 8); r++;
+  if (!en) { put(r, 9, tkYazi(T.genel, t.pb), S.h); r++; }
+  if (t.kur && t.pb !== "TRY") { put(r, 9, en ? `Exchange rate: 1 ${t.pb} = ${nf(t.kur)} TRY` : `Teklif tarihindeki kur: 1 ${t.pb} = ${nf(t.kur)} TL`, S.h); r++; }
+  r++;
+  const blok = (bas, metin) => { if (!metin) return; put(r, 0, bas, S.h); r++; String(metin).split("\n").map(s => s.trim()).filter(Boolean).forEach(s => { put(r, 0, (bas === L.notlar ? "• " : "") + s, S.wrap); merge(r, 0, r, LAST); hts[r] = 13 * Math.max(1, Math.ceil(s.length / 120)) + 3; r++; }); r++; };
+  blok(L.not, t.not);
+  blok(L.notlar, en ? C.notEN : C.notTR);
+  const IB = firmaIban(FI); if (IB.length) blok(L.banka, IB.map(b => [b.banka, b.iban, b.pb].filter(Boolean).join("  ·  ")).join("\n"));
+  // imza
+  put(r, 0, L.hz, S.h); put(r, 6, L.on, S.h); r++; put(r, 0, t.hazirlayan || t.createdBy || ME.name || "", 0); r += 4;
+  put(r, 0, [FI.unvan, FI.adres, FI.tel, FI.eposta, FI.web].filter(Boolean).join("  ·  "), S.h); merge(r, 0, r, LAST);
+  // sayfa xml
+  const cell = (rr, x) => { const ref = xlCol(x.c) + rr, s = x.s ? ` s="${x.s}"` : "";
+    if (x.f) return `<c r="${ref}"${s}><f>${xlEsc(x.f)}</f></c>`;
+    if (x.v == null || x.v === "") return `<c r="${ref}"${s}/>`;
+    if (typeof x.v === "number") return `<c r="${ref}"${s}><v>${x.v}</v></c>`;
+    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xlEsc(x.v)}</t></is></c>`; };
+  const sd = [...rows.keys()].sort((a, b) => a - b).map(rr => { const cs = rows.get(rr).sort((a, b) => a.c - b.c).filter((x, i, a) => !i || a[i - 1].c !== x.c);
+    return `<row r="${rr}"${hts[rr] ? ` ht="${hts[rr]}" customHeight="1"` : ""}>${cs.map(x => cell(rr, x)).join("")}</row>`; }).join("");
+  const W = [5, 14, 40, 12, 9, 8, 13, 8, 13, 15, 7];
+  // logo
+  let img = null; try { const b = new Uint8Array(await (await fetch(LOGO_SRC)).arrayBuffer()), im = await loadSrc(LOGO_SRC); img = { b, w: im.naturalWidth, h: im.naturalHeight }; } catch (e) {}
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"><pane ySplit="${th}" topLeftCell="A${th + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<sheetFormatPr defaultRowHeight="14"/><cols>${W.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>
+<sheetData>${sd}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}
+<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>${img ? '<drawing r:id="rId1"/>' : ""}</worksheet>`;
+  const emu = 9525, lh = 72, lw = img ? Math.round(img.w * lh / img.h) : 0;
+  const files = [
+    { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${img ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ""}</Types>` },
+    { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: "xl/workbook.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${en ? "Quotation" : "Teklif"}" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>` },
+    { name: "xl/_rels/workbook.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: "xl/styles.xml", data: styles },
+    { name: "xl/worksheets/sheet1.xml", data: sheet }];
+  if (img) files.push(
+    { name: "xl/worksheets/_rels/sheet1.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>` },
+    { name: "xl/drawings/_rels/drawing1.xml.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.jpeg"/></Relationships>` },
+    { name: "xl/drawings/drawing1.xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>${6 * emu}</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>${5 * emu}</xdr:rowOff></xdr:from><xdr:ext cx="${lw * emu}" cy="${lh * emu}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${lw * emu}" cy="${lh * emu}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>` },
+    { name: "xl/media/image1.jpeg", data: img.b });
+  return xlZip(files);
+}
+
 
 /* --- liste fiyatları: Excel'den toplu yükleme (Stok kodu, Liste fiyatı, Para birimi) --- */
 function tkOpenListe() {
@@ -11668,23 +11807,39 @@ function renderSE() {
     <div class="mtf"><div class="seg" role="group" aria-label="Dönem">${P.map(([k, l]) => `<button type="button" data-sep="${k}" aria-pressed="${SE.per === k}">${l}</button>`).join("")}</div>
       ${SE.per === "ozel" ? `<div class="mtd"><input type="date" class="f" id="seT1" value="${esc(SE.t1 || TODAY.slice(0, 8) + "01")}" aria-label="Başlangıç"><span>–</span><input type="date" class="f" id="seT2" value="${esc(SE.t2 || TODAY)}" aria-label="Bitiş"></div>` : ""}
       <div class="seg sesel" role="group" aria-label="Satış sorumlusu"><button type="button" data-sek="" aria-pressed="${!k0}">Tüm ekip</button>${adlar.map(k => `<button type="button" data-sek="${esc(k)}" aria-pressed="${k0 === k}">${esc(k)}</button>`).join("")}</div></div>
-    <p class="note" style="margin:0 0 12px">Dönem <b>${fmtS(a)} – ${fmtS(b)}</b> · kıyas ${fmtS(oa)} – ${fmtS(ob)} · tutarlar KDV hariç, döviz belgedeki kurla TL'ye çevrildi · taslak ve iptal siparişler sayılmadı.${ekip.length && !Object.values(state.access || {}).some(e => e && e.satis) ? " Satış ekibini Yetkilendirme ekranındaki <b>Satış ekibi</b> kutusundan belirleyebilirsiniz; işaretli kimse yokken tüm kullanıcılar listelenir." : ""}</p>
+    <p class="note" style="margin:0 0 12px">Dönem <b>${fmtS(a)} – ${fmtS(b)}</b> · kıyas ${fmtS(oa)} – ${fmtS(ob)} · tutarlar KDV hariç, döviz belgedeki kurla TL'ye çevrildi · taslak ve iptal siparişler sayılmadı.</p>
+    ${!ekip.length ? `<div class="izbal" style="--tc:var(--k-fabrikada);margin-bottom:12px"><b>Satış ekibi belirlenmedi.</b> Satış sorumlusu olarak seçilebilecek kişileri <b>Satış ekibini düzenle</b> düğmesinden işaretleyin; listede yalnızca bu kişiler çıkar.</div>` : ""}
     <section class="rpsec rpw" style="margin-bottom:14px"><h3>Satış ekibi özeti</h3><div class="rptw"><table class="rptab setab"><thead><tr><th>Satış sorumlusu</th><th>Müşteri</th><th>Teklif</th><th>Teklif tutarı</th><th>Dönüşüm</th><th>Sipariş</th><th>Liste tutarı</th><th>Verilen iskonto</th><th>Ort. isk.</th><th>Net satış</th><th>Ort. sipariş</th></tr></thead><tbody>
       ${E.map(r => `<tr data-sek="${esc(r.k)}" class="${k0 === r.k ? "on" : ""}" tabindex="0"><td><b>${esc(r.k)}</b></td><td class="num">${r.c}</td><td class="num">${r.o.tn}</td><td class="num">${para(r.o.tnet)}</td><td class="num">${pc(r.o.don)}</td><td class="num">${r.o.sn}</td><td class="num">${para(r.o.ara)}</td><td class="num">${r.o.isk ? "−" + para(r.o.isk) : "—"}</td><td class="num">${pc(r.o.iskOr)}</td><td class="num"><b>${para(r.o.net)}</b></td><td class="num">${r.o.ort == null ? "—" : para(r.o.ort)}</td></tr>`).join("")}
       ${E.length > 1 ? `<tr class="top"><td>Toplam</td><td class="num">${musteri.length}</td><td class="num">${V.T.length}</td><td class="num">${para(seOzet([], V.T).tnet)}</td><td class="num">${pc(seOzet([], V.T).don)}</td><td class="num">${V.S.length}</td><td class="num">${para(seOzet(V.S, []).ara)}</td><td class="num">−${para(seOzet(V.S, []).isk)}</td><td class="num">${pc(seOzet(V.S, []).iskOr)}</td><td class="num">${para(seOzet(V.S, []).net)}</td><td class="num">${V.S.length ? para(seOzet(V.S, []).ort) : "—"}</td></tr>` : ""}
       </tbody></table></div></section>
-    <div class="seh"><h3>${k0 ? esc(k0) : "Tüm satış ekibi"}</h3><div class="r"><button type="button" class="btn ghost sm" id="seXl">Excel'e aktar</button></div></div>
+    <div class="seh"><h3>${k0 ? esc(k0) : "Tüm satış ekibi"}</h3><div class="r"><button type="button" class="btn ghost sm" id="seEk">Satış ekibini düzenle (${ekip.length})</button><button type="button" class="btn ghost sm" id="seXl">Excel'e aktar</button></div></div>
     <div class="rpk">${kpi.map(k => `<div><span>${esc(k.l)}</span><b class="num">${rpFmt(k.v == null ? null : Math.round(k.v * 100) / 100, k.f)}</b>${rpDelta(k)}</div>`).join("")}</div>
     <div class="rpg">${bol.map(rpBolHtml).join("")}</div></div>`;
   h.querySelectorAll("[data-sep]").forEach(x => x.onclick = () => { SE.per = x.dataset.sep; renderSE(); });
   h.querySelectorAll("[data-sek]").forEach(x => { const f = () => { SE.kisi = x.dataset.sek; renderSE(); }; x.onclick = f; if (x.tagName === "TR") x.onkeydown = e => { if (e.key === "Enter") f(); }; });
   const t1 = $("#seT1"); if (t1) { t1.onchange = () => { SE.t1 = t1.value; renderSE(); }; $("#seT2").onchange = e => { SE.t2 = e.target.value; renderSE(); }; }
+  $("#seEk").onclick = seEkipDuzenle;
   $("#seXl").onclick = () => { const R = SE.son, q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, L = [["SATIŞ EKİBİ TAKİP" + (R.k0 ? " · " + R.k0 : "")], [`Dönem: ${fmtS(R.a)} - ${fmtS(R.b)}`, `Önceki dönem: ${fmtS(R.oa)} - ${fmtS(R.ob)}`], [],
       ["Satış sorumlusu", "Müşteri", "Teklif", "Teklif tutarı", "Dönüşüm %", "Sipariş", "Liste tutarı", "Verilen iskonto", "Ort. iskonto %", "Net satış", "Ort. sipariş"]];
     R.E.forEach(r => L.push([r.k, r.c, r.o.tn, Math.round(r.o.tnet * 100) / 100, r.o.don ?? "", r.o.sn, Math.round(r.o.ara * 100) / 100, Math.round(r.o.isk * 100) / 100, r.o.iskOr ?? "", Math.round(r.o.net * 100) / 100, r.o.ort == null ? "" : Math.round(r.o.ort * 100) / 100]));
     L.push([], ["Özet", "Değer", "Önceki dönem"]); R.kpi.forEach(k => L.push([k.l, rpFmt(k.v, k.f), k.o == null ? "" : rpFmt(k.o, k.f)]));
     R.bol.forEach(x => { L.push([], [x.t]); if (x.tip === "tab") { L.push(x.H); x.R.forEach(r => L.push(r)); } else x.L.forEach(r => L.push([r.ad, Math.round(r.v * 100) / 100])); });
     saveFile(new Blob(["﻿" + L.map(r => r.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" }), `satis-ekibi-${R.a}-${R.b}.csv`); };
+}
+// Satış ekibi: yalnızca yöneticinin işaretlediği kişiler satış sorumlusu olarak seçilebilir
+async function seEkipDuzenle() {
+  const M = Object.entries(state.access || {}).filter(([, e]) => e && e.name).sort((a, b) => a[1].name.localeCompare(b[1].name, "tr"));
+  const sec = await spModal(`<label>Satış ekibi</label><p class="note" style="margin:0 0 10px">İşaretlediğiniz kişiler cari kartlarında <b>Satış sorumlusu</b> olarak seçilebilir ve bu raporda listelenir.</p>
+    <div class="seek">${M.map(([em, e], i) => `<label class="chk"><input type="checkbox" data-i="${i}"${e.satis ? " checked" : ""}><span>${esc(e.name)}</span></label>`).join("")}</div>
+    <div class="r"><button type="button" class="btn ghost" id="seekC">Vazgeç</button><button type="button" class="btn" id="seekO">Kaydet</button></div>`, (h, done) => {
+    h.querySelector("#seekC").onclick = () => done(null);
+    h.querySelector("#seekO").onclick = () => done([...h.querySelectorAll("[data-i]")].map(x => x.checked)); });
+  if (!sec) return;
+  const ch = {}; M.forEach(([em, e], i) => { if (!!e.satis !== sec[i]) ch[em] = { satis: sec[i] }; });
+  if (!Object.keys(ch).length) return;
+  try { await setDoc(doc(fs, "config", "access"), { members: ch }, { merge: true }); M.forEach(([em], i) => { if (state.access[em]) state.access[em].satis = sec[i]; }); toast("Satış ekibi kaydedildi"); renderSE(); }
+  catch (x) { console.error(x); toast("Kaydedilemedi: " + (x.message || x.code || x)); }
 }
 const TR_AY_ADI = m => { const [y, a] = m.split("-"); return ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"][Number(a) - 1] + " " + y; };
 
