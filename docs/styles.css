@@ -1020,6 +1020,7 @@ select.vd-musait{color:var(--ok);font-weight:600}select.vd-arizali{color:var(--b
 .karr:hover,.karr:focus-visible{background:var(--brand-soft)}
 .sasum{display:flex;flex-direction:column;gap:4px;margin:10px 0 0 auto;max-width:360px;font-size:13.5px}
 .sasum>div{display:flex;justify-content:space-between;gap:12px;color:var(--ink-2)}
+.sasum>div.isk{color:#b42318;font-weight:600}.sasum>div.isk em{font-style:normal;background:#fef3f2;border-radius:6px;padding:1px 6px;margin-left:4px}.sasum>div.note{justify-content:flex-end;font-size:12px}
 .sasum>div.g{color:var(--ink);font-weight:700;font-size:15px;border-top:1px solid var(--line);padding-top:6px}
 .sabars{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;align-items:end;height:170px;padding-top:6px}
 .sab{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;font-size:11px}
@@ -1961,3 +1962,9 @@ html.mescihaz,html.mescihaz body{overscroll-behavior-y:contain}
 .pr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:0 0 14px}
 .pr-kpi{background:var(--surface,#fff);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.pr-kpi .k{font-size:12px;color:var(--ink-3)}.pr-kpi .v{font-size:24px;font-weight:800}.pr-kpi .v.bad{color:#b42318}.pr-kpi .v.ok{color:#1a7f37}.pr-kpi .s{font-size:12px;color:var(--ink-3)}
 a.btn{text-decoration:none;display:inline-flex;align-items:center}
+
+.crss{display:inline-block;margin-top:3px;font-size:11.5px;font-weight:600;color:var(--brand);background:color-mix(in srgb,var(--brand) 9%,transparent);border-radius:6px;padding:1px 7px}
+.sesel{flex-wrap:wrap}
+.setab tbody tr[data-sek]{cursor:pointer}.setab tbody tr[data-sek]:hover td{background:var(--surface-2,#f5f7fb)}
+.setab tbody tr.on td{background:color-mix(in srgb,var(--brand) 8%,transparent)}.setab tr.top td{font-weight:700;border-top:2px solid var(--line)}
+.seh{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:4px 0 10px}.seh h3{margin:0;font-size:17px}

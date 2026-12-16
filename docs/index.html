@@ -6,7 +6,7 @@
 <title>Kar-Men Proje Takip</title>
 <meta name="description" content="KARMEN MRP-ERP Dönüşüm Projesi iş takip ekranı">
 <meta name="theme-color" content="#0d1118">
-<meta name="app-version" content="139">
+<meta name="app-version" content="140">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/favicon.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Kar-Men Takip">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="styles.css?v=139">
+<link rel="stylesheet" href="styles.css?v=140">
 </head>
 <body>
 <div class="offline" id="offline" hidden>Bağlantı yok · değişiklikler bağlantı gelince kaydedilecek</div>
@@ -358,7 +358,7 @@
     <div class="top">
       <div>
         <div class="eyebrow">KULLANICI TAKİP · YALNIZCA YÖNETİCİ</div>
-        <h1>Kullanım süreleri ve işlem kayıtları</h1>
+        <h1>Kullanım süreleri, işlem kayıtları ve satış ekibi</h1>
       </div>
       <div class="dateblock" aria-label="Bugünün tarihi">
         <div class="dnum num js-dday">—</div>
@@ -372,10 +372,12 @@
     <div class="seg pktabs" role="group" aria-label="Menü">
       <button type="button" data-ktv="kul" aria-pressed="true">Kullanım süreleri</button>
       <button type="button" data-ktv="log" aria-pressed="false">İşlem kayıtları (log)</button>
+      <button type="button" data-ktv="satis" aria-pressed="false">Satış ekibi takip</button>
     </div>
   </div>
   <section id="ytKul"></section>
   <section id="ktLog" hidden></section>
+  <section id="ktSatis" hidden></section>
 </main>
 </div>
 <div id="modMH" data-route="muhasebe" hidden>
@@ -586,6 +588,6 @@
 </div>
 <div id="drawerHost"></div>
 <div class="toast" id="toast" hidden></div>
-<script type="module" src="app.js?v=139"></script>
+<script type="module" src="app.js?v=140"></script>
 </body>
 </html>
