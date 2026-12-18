@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "141"; TSH.o.v = APP_V;
+const APP_V = "142"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10298,7 +10298,15 @@ const KATALOGLAR = [
   { id: "igk", ad: "IGK Isı Geri Kazanım Cihazı", alt: "IGK 10 – IGK 50 · 1.000 – 6.000 m³/h", tur: "Teknik föy", dil: "TR", sayfa: 5, yil: 2026,
     dosya: "kataloglar/Kar-Men_IGK_Isi_Geri_Kazanim_Cihazi_Teknik_Foy.pdf", kapak: "kataloglar/igk-kapak.jpg",
     ozet: "Çapraz akışlı eşanjör, dış rotorlu motorlar · teknik özellikler, model bazında güç / devir / debi / ses, ölçü tablosu ve performans eğrileri",
-    etiket: ["Isı geri kazanım", "IGK", "Fan"] }
+    etiket: ["Isı geri kazanım", "IGK", "Fan"] },
+  { id: "torba", ad: "Toz Toplama Torba Filtreleri", alt: "KM-TF serisi · 9 filtre ortamı · 95 – 260 °C", tur: "Ürün kataloğu", dil: "TR", sayfa: 12, yil: 2026,
+    dosya: "kataloglar/Kar-Men_Toz_Toplama_Torba_Filtreleri_Urun_Katalogu.pdf", kapak: "kataloglar/torba-kapak.jpg",
+    ozet: "Jet pulse torbalı filtreler · polipropilen, polyester, antistatik, akrilik, PPS, aramid (Nomex), poliimid, PTFE ve cam elyaf ortamlar; sıcaklık sınırları, kimyasal uyumluluk, gramaj ve hava geçirgenliği",
+    etiket: ["Filtre", "Torba filtre", "Toz toplama", "Jet pulse"] },
+  { id: "panel", ad: "Panel Filtreler", alt: "KM-PF serisi · G2 · G3 · G4 · PU", tur: "Ürün kataloğu", dil: "TR", sayfa: 7, yil: 2026,
+    dosya: "kataloglar/Kar-Men_Panel_Filtreler_Urun_Katalogu.pdf", kapak: "kataloglar/panel-filtre-kapak.jpg",
+    ozet: "Kaba toz panel filtreler (EN 779 · ISO 16890) · 4 seri, 50 ölçü; ürün kodu okuma, debi, filtre alanı ve basınç kaybı tabloları",
+    etiket: ["Filtre", "Panel filtre", "Klima santrali", "HVAC"] }
 ];
 const KG = { q: "" };
 const kgUrl = k => new URL(k.dosya, location.href).href;
