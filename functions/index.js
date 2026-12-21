@@ -170,7 +170,7 @@ exports.pushDeneme = onDocumentCreated({ ...tetikOpt, document: "push_test/{id}"
 
 // --- Bilsoft V3: yönetici "Bağlantıyı test et" dediğinde bilsoft_is/{id} oluşur, sonuç aynı belgeye yazılır ---
 // Tipler: test · cari_oku (tüm kartlar bilsoft_cari'ye kopyalanır) · cari_yaz (alan güncelle) · cari_ekle (yeni kart)
-const { BILSOFT, baglantiTesti, cariHepsi, cariGuncelle, cariEkle, faturaKes, faturaBul } = require("./bilsoft");
+const { BILSOFT, baglantiTesti, cariHepsi, cariGuncelle, cariEkle, faturaKes, faturaBul, faturaSil } = require("./bilsoft");
 const BS_ALAN = ["faturaUnvan", "vergiDairesi", "vergiNo", "faturaAdres", "faturaIl", "faturaIlce", "tel", "cep", "mail", "webAdresi"];
 async function bilsoftCari(d) {
   if (d.tip === "cari_oku") {
@@ -211,7 +211,11 @@ exports.bilsoftIs = onDocumentCreated({ region: "europe-west3", document: "bilso
     }
     if (d.tip === "fatura" || d.tip === "fatura_kuru") {
       const s = await faturaKes(d.fatura || {}, d.tip === "fatura_kuru");
-      await ref.update({ durum: "ok", mesaj: s.kuru ? "Önizleme hazır (Bilsoft'a bir şey yazılmadı)" : `Fatura Bilsoft'a kaydedildi${s.evrakNo ? " · No " + s.evrakNo : ""}${s.faturaId ? " · #" + s.faturaId : ""}`, sonuc: s, bitti: Date.now() }); return;
+      await ref.update({ durum: "ok", mesaj: s.kuru ? "Önizleme hazır (Bilsoft'a bir şey yazılmadı)" : `Fatura Bilsoft'a taslak olarak kaydedildi${s.faturaId ? " · #" + s.faturaId : ""}; onayı Bilsoft e-fatura ekranından verin`, sonuc: s, bitti: Date.now() }); return;
+    }
+    if (d.tip === "fatura_sil") {
+      const s = await faturaSil(d.fatura && d.fatura.id);
+      await ref.update({ durum: "ok", mesaj: `Taslak fatura Bilsoft'tan silindi (#${s.id})`, sonuc: s, bitti: Date.now() }); return;
     }
     if (["cari_oku", "cari_yaz", "cari_ekle"].includes(d.tip)) { await ref.update({ ...(await bilsoftCari(d)), bitti: Date.now() }); return; }
     if (d.tip !== "test") throw new Error("Bilinmeyen işlem");
