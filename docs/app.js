@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "143"; TSH.o.v = APP_V;
+const APP_V = "144"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -10306,7 +10306,11 @@ const KATALOGLAR = [
   { id: "panel", ad: "Panel Filtreler", alt: "KM-PF serisi · G2 · G3 · G4 · PU", tur: "Ürün kataloğu", dil: "TR", sayfa: 7, yil: 2026,
     dosya: "kataloglar/Kar-Men_Panel_Filtreler_Urun_Katalogu.pdf", kapak: "kataloglar/panel-filtre-kapak.jpg",
     ozet: "Kaba toz panel filtreler (EN 779 · ISO 16890) · 4 seri, 50 ölçü; ürün kodu okuma, debi, filtre alanı ve basınç kaybı tabloları",
-    etiket: ["Filtre", "Panel filtre", "Klima santrali", "HVAC"] }
+    etiket: ["Filtre", "Panel filtre", "Klima santrali", "HVAC"] },
+  { id: "slot", ad: "Slot Difüzörler", alt: "KM-SD serisi · 8 model · 1–4 slot · plenum box", tur: "Ürün kataloğu", dil: "TR · EN", sayfa: 16, yil: 2026,
+    dosya: "kataloglar/Kar-Men_Slot_Difuzorler_Urun_Katalogu_TR-EN.pdf", kapak: "kataloglar/slot-kapak.jpg",
+    ozet: "Damperli, silindirli, kompakt, ince profil, geniş, yüksek tavan, kanatlı ve deflektörlü lineer slot difüzörler; mekân yüksekliğine göre seçim, akış yönleri, yan kapak / köşe, plenum box ölçüleri, montaj tipleri ve ürün kodlama",
+    etiket: ["Difüzör", "Slot difüzör", "Lineer", "Plenum box", "Menfez"] }
 ];
 const KG = { q: "" };
 const kgUrl = k => new URL(k.dosya, location.href).href;
