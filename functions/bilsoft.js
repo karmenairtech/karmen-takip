@@ -105,10 +105,9 @@ async function evrakNoAl(c, t, son) {
   const n = son ? sonrakiNo(son.evrakNo) : ""; return { no: n, kaynak: son ? `son satış faturası ${son.evrakNo} + 1` : "" };
 }
 // e-fatura alanlarının Bilsoft'ta kullanılan gerçek değerleri: son faturalardan okunur (Bilsoft yanıtında değerler şablon kalmıştı)
-const EF = ["eFaturaSenaryo", "eFaturaSenaryoTipi", "eFaturaTipi"];
+const EF = ["eFaturaSenaryo", "eFaturaSenaryoTipi", "eFaturaTipi", "eFaturaDurum"];
 async function senaryoOrnek(c, t, cariId) {
-  let L = await faturaListe(c, t, 120).catch(() => []);
-  if (!L.length) { const r = await istek(c, "/api/Fatura/getall", { baslangicTarih: gunStr(-365) + "T00:00:00", bitisTarih: gunStr(1) + "T23:59:59", pagingOptions: { pageSize: 500, pageNumber: 1 } }, t).catch(() => null); L = (r && listeBul(r.j)) || []; }
+  const L = (await faturaHepsi(c, t).catch(() => [])).slice(0, 1500);
   const say = {}, cari = L.find(f => f.cariId === cariId && f.eFaturaSenaryo);
   EF.forEach(k => { say[k] = {}; L.forEach(f => { const v = f[k]; if (v != null && String(v).trim() !== "") say[k][v] = (say[k][v] || 0) + 1; }); });
   const ornek = L.filter(f => f.eFaturaSenaryo).slice(0, 6).map(f => ({ id: f.id, evrakNo: f.evrakNo || "", unvan: f.unvan || "", senaryo: f.eFaturaSenaryo, senaryoTipi: f.eFaturaSenaryoTipi || "", tip: f.eFaturaTipi || "", durum: f.eFaturaDurum || "" }));
@@ -155,7 +154,7 @@ async function faturaKes(p, kuru) {
   if (hataMi(a)) throw new Error("Fatura kaydedilemedi: " + mesajOf(a));
   let fid = (o => o && typeof o === "object" ? o.id : null)(nesneBul(a.j)); if (fid == null && typeof a.j === "number") fid = a.j;
   const ham = kisa(a.j || a.metin || ("HTTP " + a.status), 600);
-  if (!fid) { const L = await faturaListe(c, t, 2).catch(() => []); const x = L.find(z => z.cariId === cr.id && !String(z.evrakNo || "").trim() && Math.abs(Number(z.gtoplam) - genel) < 0.05); if (x) fid = x.id; }
+  if (!fid) { const L = await faturaHepsi(c, t, true).catch(() => []); const x = L.find(z => z.cariId === cr.id && !String(z.evrakNo || "").trim() && Math.abs(Number(z.gtoplam) - genel) < 0.05); if (x) fid = x.id; }
   SON = null;
   if (!fid) throw new Error("Bilsoft isteği hatasız yanıtladı ama fatura Bilsoft'ta bulunamadı; ERP'de işaretlenmedi. Bilsoft yanıtı: " + ham);
   const kayit = await istek(c, "/api/Fatura/getbyid?id=" + encodeURIComponent(fid), null, t, "GET").then(r => nesneBul(r.j)).catch(() => null);
@@ -170,11 +169,21 @@ async function faturaListe(c, t, gunGeri, ek) {
   for (let p = 1; p <= 10; p++) { const r = await istek(c, "/api/Fatura/GetListFatTarih", { ...tarih, ...(ek || {}), pagingOptions: { pageSize: 500, pageNumber: p } }, t); if (hataMi(r)) break; const n = M.size; ekle(r); if ((listeBul(r.j) || []).length < 500 || M.size === n) break; }
   return [...M.values()].sort((a, b) => b.id - a.id);
 }
+let FH = null, FH_AT = 0;
+async function faturaHepsi(c, t, taze) {
+  if (!taze && FH && Date.now() - FH_AT < 5 * 60e3) return FH;
+  const M = new Map(), tarih = { baslangicTarih: "2015-01-01T00:00:00", bitisTarih: gunStr(1) + "T23:59:59" };
+  for (let p = 1; p <= 40; p++) {
+    const r = await istek(c, "/api/Fatura/getall", { ...tarih, pagingOptions: { pageSize: 500, pageNumber: p } }, t);
+    if (hataMi(r)) { if (p === 1) throw new Error("Fatura listesi okunamadı: " + mesajOf(r)); break; }
+    const L = listeBul(r.j) || [], n = M.size; L.forEach(f => { if (f && f.id != null) M.set(f.id, f); });
+    if (!L.length || M.size === n) break;
+  }
+  FH = [...M.values()].sort((a, b) => b.id - a.id); FH_AT = Date.now(); return FH;
+}
 async function faturaAra(c, t, no) {
   const M = new Map();
-  const r = await istek(c, "/api/Fatura/getall", { aranacakKelime: no, aranacakKelimeSutuns: ["evrakNo"], pagingOptions: { pageSize: 50, pageNumber: 1 } }, t);
-  (listeBul(r.j) || []).forEach(f => M.set(f.id, f));
-  (await faturaListe(c, t, 45).catch(() => [])).forEach(f => M.set(f.id, f));
+  (await faturaHepsi(c, t, true)).forEach(f => M.set(f.id, f));
   return [...M.values()].filter(f => String(f.evrakNo || "").trim() === no).sort((a, b) => b.id - a.id);
 }
 // Evrak numarasıyla ve son 10 günün faturaları arasında arar (yalnızca okuma)
@@ -196,15 +205,19 @@ async function faturaBul(no) {
     await dene("Fatura/GetListAll · evrakNo + tarih", "/api/Fatura/GetListAll", { aranacakKelime: no, aranacakKelimeSutuns: ["evrakNo"], ...tarih, ...sg }, esit);
     await dene("Fatura/getall · eFaturaNo", "/api/Fatura/getall", { aranacakKelime: no, aranacakKelimeSutuns: ["eFaturaNo"], ...tarih, ...sg }, esit);
   }
+  let H = []; try { H = await faturaHepsi(c, t, true); tani.push({ ad: "Fatura/getall · tüm faturalar (sayfa sayfa, burada süzülür)", http: 200, sayi: H.length, mesaj: H.length ? `en eski #${H[H.length - 1].id} · en yeni #${H[0].id}` : "" }); }
+  catch (e) { tani.push({ ad: "Fatura/getall · tüm faturalar", http: 0, sayi: null, mesaj: String(e.message || e).slice(0, 200) }); }
+  H.filter(esit).forEach(f => M.set(f.id, { ...f, _kaynak: "tüm faturalar" }));
   const es = [...M.values()].filter(esit).sort((a, b) => b.id - a.id);
   const sonL = await dene("Fatura/GetListFatTarih · son 30 gün", "/api/Fatura/GetListFatTarih", { baslangicTarih: gunStr(-30) + "T00:00:00", bitisTarih: gunStr(1) + "T23:59:59", tarihSutunAdi: "fatTarih", pagingOptions: { pageSize: 500, pageNumber: 1 } });
-  const sonG = sonL.length ? [] : await dene("Fatura/getall · son kayıtlar", "/api/Fatura/getall", { ...tarih, pagingOptions: { pageSize: 30, pageNumber: 1 } });
+  const sonG = sonL.length || true ? [] : await dene("Fatura/getall · son kayıtlar", "/api/Fatura/getall", { ...tarih, pagingOptions: { pageSize: 30, pageNumber: 1 } });
   const tmp = await dene("TmpFatura/getall (taslak tablosu?)", "/api/TmpFatura/getall", { ...tarih, pagingOptions: { pageSize: 20, pageNumber: 1 } });
   // bulunan faturanın tam kaydı: e-fatura alanlarının Bilsoft'ta nasıl yazıldığını görmek için
   const detay = [];
   for (const f of es.slice(0, 2)) { const d = await istek(c, "/api/Fatura/getbyid?id=" + f.id, null, t, "GET").then(r => nesneBul(r.j)).catch(() => null); if (d) detay.push({ id: f.id, evrakNo: d.evrakNo || "", alanlar: efAlan(d) }); }
-  const son = [...sonL, ...sonG].sort((a, b) => b.id - a.id).slice(0, 15);
-  return { aranan: no, eslesen: es.map(f => ({ ...fatSade(f), kaynak: f._kaynak })), son: son.map(fatSade), detay, tmp: tmp.slice(0, 10).map(f => ({ ...fatSade(f), ef: efAlan(f) })), tani };
+  const son = (H.length ? H : [...sonL, ...sonG]).slice().sort((a, b) => b.id - a.id).slice(0, 15);
+  const dag = {}; ["eFaturaSenaryo", "eFaturaSenaryoTipi", "eFaturaTipi", "eFaturaDurum"].forEach(k => { dag[k] = {}; H.forEach(f => { const v = f[k] == null || f[k] === "" ? "(boş)" : f[k]; dag[k][v] = (dag[k][v] || 0) + 1; }); });
+  return { aranan: no, eslesen: es.map(f => ({ ...fatSade(f), kaynak: f._kaynak })), son: son.map(fatSade), detay, dag, toplam: H.length, tmp: tmp.slice(0, 10).map(f => ({ ...fatSade(f), ef: efAlan(f) })), tani };
 }
 // Taslak faturayı siler; bağlı cari/stok hareketleri de silinir. Yalnızca e-fatura numarası almamış (onaya gönderilmemiş) faturalar.
 async function faturaSil(id) {

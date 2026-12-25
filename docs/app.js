@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "145"; TSH.o.v = APP_V;
+const APP_V = "146"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -11071,7 +11071,7 @@ function bsSenaryoAlan(W, ks) {
 function bsSenaryoOrnek(I) {
   if (!I) return ""; if (I.hata) return `<div class="bsad note">Bilsoft'taki senaryo değerleri okunamadı: ${esc(I.hata)}</div>`;
   const D = I.degerler || {}, say = k => Object.entries(D[k] || {}).map(([v, n]) => `<b>${esc(v)}</b> (${n})`).join(" · ") || "—";
-  return `<div class="bsad">Bilsoft'ta son 120 günün ${I.bakilan} faturasında kullanılan değerler · senaryo: ${say("eFaturaSenaryo")} · senaryo tipi: ${say("eFaturaSenaryoTipi")} · tip: ${say("eFaturaTipi")}</div>
+  return `<div class="bsad">Bilsoft'taki son ${I.bakilan} faturada kullanılan değerler · senaryo: ${say("eFaturaSenaryo")} · senaryo tipi: ${say("eFaturaSenaryoTipi")} · tip: ${say("eFaturaTipi")} · durum: ${say("eFaturaDurum")}</div>
     ${I.cariSon ? `<div class="bsad">Bu carinin son e-faturası ${esc(I.cariSon.evrakNo)}: <b>${esc(I.cariSon.senaryo)}</b>${I.cariSon.senaryoTipi ? " · " + esc(I.cariSon.senaryoTipi) : ""} <span class="note">(aynısı seçildi)</span></div>` : `<div class="bsad note">Bu carinin Bilsoft'ta e-faturası bulunamadı; e-fatura mükellefiyse e-fatura, değilse e-arşiv senaryosunu seçin.</div>`}
     ${(I.ornek || []).length ? `<div class="bsad">Örnek: ${I.ornek.map(o => `<button type="button" class="btn ghost sm" data-sn="${esc(o.senaryo)}" data-st="${esc(o.senaryoTipi)}" title="${esc(o.unvan)}">${esc(o.evrakNo || "#" + o.id)} → ${esc(o.senaryo)}${o.senaryoTipi ? " / " + esc(o.senaryoTipi) : ""}</button>`).join(" ")}</div>` : ""}`;
 }
@@ -11297,6 +11297,7 @@ function renderBilsoft() {
     const d = await bsIs("fatura_bul", null, { evrakNo: no }); b.disabled = false; const S = d.sonuc || {};
     const tablo = L => `<table class="bsc-t"><thead><tr><th>#</th><th>Evrak no</th><th>Tarih</th><th>Unvan</th><th class="sag">Genel toplam</th><th>Tür</th><th>Şube</th><th>Kullanıcı</th><th>e-Fatura</th><th>Senaryo</th><th></th></tr></thead><tbody>${L.map(f => `<tr><td>${esc(f.id)}</td><td class="num">${esc(f.evrakNo)}</td><td>${esc(String(f.tarih || "").replace("T", " "))}</td><td>${esc(f.unvan)}</td><td class="sag num">${money(Number(f.gtoplam) || 0, "TRY")}</td><td>${esc(f.faturaTuru)}</td><td>${esc(f.sube)}</td><td>${esc(f.kullanici)}</td><td>${esc(f.efatura)}</td><td>${esc(f.senaryo || "kağıt")}${f.senaryoTipi ? " · " + esc(f.senaryoTipi) : ""}</td><td>${f.efatura ? "" : `<button type="button" class="btn ghost sm" data-bssil="${esc(f.id)}">Sil</button>`}</td></tr>`).join("")}</tbody></table>`;
     out.innerHTML = `<div class="bsres bs-${d.durum === "ok" ? "ok" : "hata"}"><b>${esc(d.mesaj || "")}</b>${(S.eslesen || []).length ? tablo(S.eslesen) : ""}${(S.son || []).length ? `<div class="bsad" style="margin-top:8px">Bilsoft'taki son kayıtlı faturalar:</div>${tablo(S.son)}` : ""}
+      ${S.dag && S.toplam ? `<div class="bsad" style="margin-top:8px">Bilsoft'taki ${S.toplam} faturada kullanılan değerler:${Object.entries(S.dag).map(([k, o]) => `<br>${esc(k)}: ${Object.entries(o).sort((a, b) => b[1] - a[1]).map(([v, n]) => `<b>${esc(v)}</b> (${n})`).join(" · ")}`).join("")}</div>` : ""}
       ${(S.detay || []).map(d => `<div class="bsad" style="margin-top:8px"><b>${esc(d.evrakNo || "#" + d.id)}</b> e-fatura alanları: ${Object.entries(d.alanlar || {}).map(([k, v]) => `${esc(k)} = <b>${esc(v === "" || v == null ? "(boş)" : v)}</b>`).join(" · ") || "—"}</div>`).join("")}
       ${(S.tmp || []).length ? `<div class="bsad" style="margin-top:8px">Bilsoft TmpFatura (taslak?) kayıtları:</div>${tablo(S.tmp)}` : ""}
       ${(S.tani || []).length ? `<details style="margin-top:8px"><summary class="note">Arama ayrıntısı (${S.tani.length} sorgu)</summary>${S.tani.map(x => `<div class="bsad"><span class="${x.sayi ? "ok" : "no"}">${x.sayi ? "✓" : "·"}</span> ${esc(x.ad)} · HTTP ${esc(x.http)} · ${x.sayi == null ? "liste yok" : x.sayi + " kayıt"}${x.mesaj ? " · " + esc(x.mesaj) : ""}</div>`).join("")}</details>` : ""}</div>`;
