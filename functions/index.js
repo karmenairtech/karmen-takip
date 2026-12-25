@@ -206,7 +206,7 @@ exports.bilsoftIs = onDocumentCreated({ region: "europe-west3", document: "bilso
   if (!ben || !ben.admin) { await ref.update({ durum: "hata", mesaj: "Yalnızca yönetici", bitti: Date.now() }); return; }
   try {
     if (d.tip === "fatura_bul") {
-      const s = await faturaBul(d.fatura && d.fatura.evrakNo);
+      const s = await faturaBul(d.fatura && d.fatura.evrakNo, !!(d.fatura && d.fatura.uuidAta));
       await ref.update({ durum: "ok", mesaj: s.eslesen.length ? `${s.eslesen.length} fatura bulundu` : "Bu numarayla fatura bulunamadı", sonuc: s, bitti: Date.now() }); return;
     }
     if (d.tip === "fatura" || d.tip === "fatura_kuru") {
