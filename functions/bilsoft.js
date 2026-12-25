@@ -107,7 +107,9 @@ async function evrakNoAl(c, t, son) {
 // e-fatura alanlarının Bilsoft'ta kullanılan gerçek değerleri: son faturalardan okunur (Bilsoft yanıtında değerler şablon kalmıştı)
 const EF = ["eFaturaSenaryo", "eFaturaSenaryoTipi", "eFaturaTipi"];
 async function senaryoOrnek(c, t, cariId) {
-  const L = await faturaListe(c, t, 120).catch(() => []), say = {}, cari = L.find(f => f.cariId === cariId && f.eFaturaSenaryo);
+  let L = await faturaListe(c, t, 120).catch(() => []);
+  if (!L.length) { const r = await istek(c, "/api/Fatura/getall", { baslangicTarih: gunStr(-365) + "T00:00:00", bitisTarih: gunStr(1) + "T23:59:59", pagingOptions: { pageSize: 500, pageNumber: 1 } }, t).catch(() => null); L = (r && listeBul(r.j)) || []; }
+  const say = {}, cari = L.find(f => f.cariId === cariId && f.eFaturaSenaryo);
   EF.forEach(k => { say[k] = {}; L.forEach(f => { const v = f[k]; if (v != null && String(v).trim() !== "") say[k][v] = (say[k][v] || 0) + 1; }); });
   const ornek = L.filter(f => f.eFaturaSenaryo).slice(0, 6).map(f => ({ id: f.id, evrakNo: f.evrakNo || "", unvan: f.unvan || "", senaryo: f.eFaturaSenaryo, senaryoTipi: f.eFaturaSenaryoTipi || "", tip: f.eFaturaTipi || "", durum: f.eFaturaDurum || "" }));
   return { degerler: say, cariSon: cari ? { senaryo: cari.eFaturaSenaryo, senaryoTipi: cari.eFaturaSenaryoTipi || "", tip: cari.eFaturaTipi || "", evrakNo: cari.evrakNo || "" } : null, ornek, bakilan: L.length };
@@ -132,13 +134,14 @@ async function faturaKes(p, kuru) {
   const net = r2(brutT - iskT), genel = r2(net + r2(kdvT));
   // Taslak: evrak no, e-fatura no ve durum boş gider; numarayı Bilsoft ekranından onaya gönderilince entegratör verir
   const ev = { no: "", kaynak: "Bilsoft onayında entegratör verir" };
+  const uuid = require("crypto").randomUUID(); // e-fatura ETTN: Bilsoft eFaturaNo alanında tutar, boşsa "Uuid boş olamaz" hatası verir
   const senaryo = String(p.senaryo || "").trim(), senaryoTipi = String(p.senaryoTipi || "").trim(), efTip = String(p.efTip || "SATIS").trim();
   if (!senaryo) throw new Error("e-Fatura senaryosu seçilmedi (boş giderse fatura kağıt fatura olarak kaydedilir)");
   const aciklama = String(p.aciklama || "").slice(0, 500);
   const govde = { id: 0, cariId: cr.id, cariKod: cr.cariKod || "", unvan: cr.faturaUnvan || "", vd: cr.vergiDairesi || "", vn: cr.vergiNo || "", adres: cr.faturaAdres || cr.adres || "", il: cr.faturaIl || "", ilce: cr.faturaIlce || "",
     tel: cr.tel || "", cep: cr.cep || "", cariMail: cr.mail || "", yetkili: cr.yetkili || "", postakodu: cr.postakodu || "",
     fatTarih: ft, sevkTarih: ft, saat, faturaTuru: "SATIŞ FATURASI", odemeSekli: "Açık Hesap", evrakNo: "",
-    eFaturaSenaryo: senaryo, eFaturaTipi: efTip, eFaturaSenaryoTipi: senaryoTipi, eFaturaDurum: "", eFaturaNo: "",
+    eFaturaSenaryo: senaryo, eFaturaTipi: efTip, eFaturaSenaryoTipi: senaryoTipi, eFaturaDurum: "Taslak", eFaturaNo: uuid,
     toplam: net, kdv: r2(kdvT), gtoplam: genel, iskonto: r2(iskT), yazi: String(p.yazi || ""), aciklama, kullaniciAdi: kul, subeAdi: sube,
     siparisNo: String(p.siparisNo || "").slice(0, 60), irsaliyeNo: String(p.irsaliyeNo || "").slice(0, 120), ...(p.siparisTarihi ? { siparisTarihi: p.siparisTarihi + "T00:00:00" } : {}),
     cariKart: [{ id: cr.id, cariIsl: [{ cariId: cr.id, tarih: ft, vade, tip: "SATIŞ FATURASI", odemeSekli: "Açık Hesap", aciklama: `Satış faturası${p.siparisNo ? " · sipariş " + String(p.siparisNo).slice(0, 60) : ""}`, evrakNo: "", borc: genel, alacak: 0, kullaniciAdi: kul, subeAdi: sube }] }],
@@ -146,7 +149,7 @@ async function faturaKes(p, kuru) {
     stokIsl: [{ stokId: null, tur: "ÇIKIŞ", adet: "0", tarih: ft, aciklama: String(p.siparisNo || "").slice(0, 60), kullaniciAdi: kul, subeAdi: sube }],
     faturaKodlar: [], faturaTeslimAdres: [], sevkBilgileri: [], soforBilgileri: [] };
   const ozet = { cari: { id: cr.id, kod: cr.cariKod || "", unvan: cr.faturaUnvan || "" }, evrakNo: ev.no, evrakKaynak: ev.kaynak, sonFatura: son ? { id: son.id, evrakNo: son.evrakNo || "", tarih: String(son.fatTarih || "").slice(0, 10) } : null,
-    tarih: ft, vade: vade.slice(0, 10), kullanici: kul, sube, eFatura: { senaryo, senaryoTipi, tip: efTip }, toplam: { brut: r2(brutT), iskonto: r2(iskT), net, kdv: r2(kdvT), genel }, satirSayi: fatIsl.length };
+    tarih: ft, vade: vade.slice(0, 10), kullanici: kul, sube, eFatura: { senaryo, senaryoTipi, tip: efTip, uuid }, toplam: { brut: r2(brutT), iskonto: r2(iskT), net, kdv: r2(kdvT), genel }, satirSayi: fatIsl.length };
   if (kuru) return { kuru: true, ...ozet, senaryoBilgi: await senaryoOrnek(c, t, cr.id).catch(e => ({ hata: e.message })) };
   const a = await istek(c, "/api/Fatura/Add", govde, t);
   if (hataMi(a)) throw new Error("Fatura kaydedilemedi: " + mesajOf(a));
@@ -175,18 +178,40 @@ async function faturaAra(c, t, no) {
   return [...M.values()].filter(f => String(f.evrakNo || "").trim() === no).sort((a, b) => b.id - a.id);
 }
 // Evrak numarasıyla ve son 10 günün faturaları arasında arar (yalnızca okuma)
+// Arama birkaç yoldan yapılır; her yolun sonucu "tani" olarak döner (hangi uç kaç kayıt döndü, hata ne)
+const efAlan = f => { const o = {}; Object.keys(f || {}).forEach(k => { if (/^e?fatura(no|durum|senaryo|tipi|senaryotipi)|uuid|ettn|^efatura/i.test(k)) o[k] = f[k]; }); return o; };
 async function faturaBul(no) {
   const c = ayar(), t = await giris(c); no = String(no || "").trim();
-  const es = no ? (await faturaAra(c, t, no)).map(fatSade) : [];
-  const son = (await faturaListe(c, t, 10)).slice(0, 15).map(fatSade);
-  return { aranan: no, eslesen: es, son };
+  const tani = [], M = new Map(), tarih = { baslangicTarih: "2015-01-01T00:00:00", bitisTarih: gunStr(1) + "T23:59:59" };
+  const dene = async (ad, yol, govde, filtre) => {
+    try { const r = await istek(c, yol, govde, t), L = listeBul(r.j);
+      tani.push({ ad, http: r.status, sayi: L ? L.length : null, mesaj: hataMi(r) ? mesajOf(r) : L ? "" : "Yanıt biçimi tanınmadı: " + kisa(r.j || r.metin, 160) });
+      (L || []).filter(filtre || (() => true)).forEach(f => { if (f && f.id != null) M.set(ad.startsWith("Tmp") ? "tmp" + f.id : f.id, { ...f, _kaynak: ad }); }); return L || []; }
+    catch (e) { tani.push({ ad, http: 0, sayi: null, mesaj: String(e.message || e).slice(0, 160) }); return []; } };
+  const esit = f => String(f.evrakNo || "").trim() === no || String(f.eFaturaNo || "").trim() === no;
+  const sg = { pagingOptions: { pageSize: 50, pageNumber: 1 } };
+  if (no) {
+    await dene("Fatura/getall · evrakNo", "/api/Fatura/getall", { aranacakKelime: no, aranacakKelimeSutuns: ["evrakNo"], ...sg }, esit);
+    await dene("Fatura/getall · evrakNo + tarih", "/api/Fatura/getall", { aranacakKelime: no, aranacakKelimeSutuns: ["evrakNo"], ...tarih, ...sg }, esit);
+    await dene("Fatura/GetListAll · evrakNo + tarih", "/api/Fatura/GetListAll", { aranacakKelime: no, aranacakKelimeSutuns: ["evrakNo"], ...tarih, ...sg }, esit);
+    await dene("Fatura/getall · eFaturaNo", "/api/Fatura/getall", { aranacakKelime: no, aranacakKelimeSutuns: ["eFaturaNo"], ...tarih, ...sg }, esit);
+  }
+  const es = [...M.values()].filter(esit).sort((a, b) => b.id - a.id);
+  const sonL = await dene("Fatura/GetListFatTarih · son 30 gün", "/api/Fatura/GetListFatTarih", { baslangicTarih: gunStr(-30) + "T00:00:00", bitisTarih: gunStr(1) + "T23:59:59", tarihSutunAdi: "fatTarih", pagingOptions: { pageSize: 500, pageNumber: 1 } });
+  const sonG = sonL.length ? [] : await dene("Fatura/getall · son kayıtlar", "/api/Fatura/getall", { ...tarih, pagingOptions: { pageSize: 30, pageNumber: 1 } });
+  const tmp = await dene("TmpFatura/getall (taslak tablosu?)", "/api/TmpFatura/getall", { ...tarih, pagingOptions: { pageSize: 20, pageNumber: 1 } });
+  // bulunan faturanın tam kaydı: e-fatura alanlarının Bilsoft'ta nasıl yazıldığını görmek için
+  const detay = [];
+  for (const f of es.slice(0, 2)) { const d = await istek(c, "/api/Fatura/getbyid?id=" + f.id, null, t, "GET").then(r => nesneBul(r.j)).catch(() => null); if (d) detay.push({ id: f.id, evrakNo: d.evrakNo || "", alanlar: efAlan(d) }); }
+  const son = [...sonL, ...sonG].sort((a, b) => b.id - a.id).slice(0, 15);
+  return { aranan: no, eslesen: es.map(f => ({ ...fatSade(f), kaynak: f._kaynak })), son: son.map(fatSade), detay, tmp: tmp.slice(0, 10).map(f => ({ ...fatSade(f), ef: efAlan(f) })), tani };
 }
 // Taslak faturayı siler; bağlı cari/stok hareketleri de silinir. Yalnızca e-fatura numarası almamış (onaya gönderilmemiş) faturalar.
 async function faturaSil(id) {
   const c = ayar(), t = await giris(c); id = Number(id); if (!(id > 0)) throw new Error("Fatura kimliği geçersiz");
   const f = await istek(c, "/api/Fatura/getbyid?id=" + id, null, t, "GET").then(r => nesneBul(r.j)).catch(() => null);
   if (!f || f.id == null) throw new Error("Fatura Bilsoft'ta bulunamadı (id " + id + ")");
-  if (String(f.eFaturaNo || "").trim() || /gönder|onay|kabul|basar|başar/i.test(String(f.eFaturaDurum || ""))) throw new Error(`Bu fatura onaya/GİB'e gönderilmiş (${f.eFaturaNo || f.eFaturaDurum}); ERP'den silinemez`);
+  if (/gönder|onay|kabul|basar|başar|kuyruk|gib/i.test(String(f.eFaturaDurum || ""))) throw new Error(`Bu fatura onaya/GİB'e gönderilmiş (${f.eFaturaNo || f.eFaturaDurum}); ERP'den silinemez`);
   const r = await istek(c, "/api/Fatura/ControlDeleteById?entityId=" + id, null, t, "DELETE");
   if (hataMi(r)) throw new Error("Silinemedi: " + mesajOf(r));
   const geri = await istek(c, "/api/Fatura/getbyid?id=" + id, null, t, "GET").then(r => nesneBul(r.j)).catch(() => null);

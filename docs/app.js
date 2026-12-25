@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "144"; TSH.o.v = APP_V;
+const APP_V = "145"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -11296,7 +11296,10 @@ function renderBilsoft() {
   $("#bsFa").onclick = async () => { const no = $("#bsFn").value.trim(), out = $("#bsFr"), b = $("#bsFa"); b.disabled = true; out.innerHTML = `<div class="bsres bs-bek"><b>Bilsoft'ta aranıyor…</b></div>`;
     const d = await bsIs("fatura_bul", null, { evrakNo: no }); b.disabled = false; const S = d.sonuc || {};
     const tablo = L => `<table class="bsc-t"><thead><tr><th>#</th><th>Evrak no</th><th>Tarih</th><th>Unvan</th><th class="sag">Genel toplam</th><th>Tür</th><th>Şube</th><th>Kullanıcı</th><th>e-Fatura</th><th>Senaryo</th><th></th></tr></thead><tbody>${L.map(f => `<tr><td>${esc(f.id)}</td><td class="num">${esc(f.evrakNo)}</td><td>${esc(String(f.tarih || "").replace("T", " "))}</td><td>${esc(f.unvan)}</td><td class="sag num">${money(Number(f.gtoplam) || 0, "TRY")}</td><td>${esc(f.faturaTuru)}</td><td>${esc(f.sube)}</td><td>${esc(f.kullanici)}</td><td>${esc(f.efatura)}</td><td>${esc(f.senaryo || "kağıt")}${f.senaryoTipi ? " · " + esc(f.senaryoTipi) : ""}</td><td>${f.efatura ? "" : `<button type="button" class="btn ghost sm" data-bssil="${esc(f.id)}">Sil</button>`}</td></tr>`).join("")}</tbody></table>`;
-    out.innerHTML = `<div class="bsres bs-${d.durum === "ok" ? "ok" : "hata"}"><b>${esc(d.mesaj || "")}</b>${(S.eslesen || []).length ? tablo(S.eslesen) : ""}${(S.son || []).length ? `<div class="bsad" style="margin-top:8px">Bilsoft'taki son kayıtlı faturalar:</div>${tablo(S.son)}` : ""}</div>`;
+    out.innerHTML = `<div class="bsres bs-${d.durum === "ok" ? "ok" : "hata"}"><b>${esc(d.mesaj || "")}</b>${(S.eslesen || []).length ? tablo(S.eslesen) : ""}${(S.son || []).length ? `<div class="bsad" style="margin-top:8px">Bilsoft'taki son kayıtlı faturalar:</div>${tablo(S.son)}` : ""}
+      ${(S.detay || []).map(d => `<div class="bsad" style="margin-top:8px"><b>${esc(d.evrakNo || "#" + d.id)}</b> e-fatura alanları: ${Object.entries(d.alanlar || {}).map(([k, v]) => `${esc(k)} = <b>${esc(v === "" || v == null ? "(boş)" : v)}</b>`).join(" · ") || "—"}</div>`).join("")}
+      ${(S.tmp || []).length ? `<div class="bsad" style="margin-top:8px">Bilsoft TmpFatura (taslak?) kayıtları:</div>${tablo(S.tmp)}` : ""}
+      ${(S.tani || []).length ? `<details style="margin-top:8px"><summary class="note">Arama ayrıntısı (${S.tani.length} sorgu)</summary>${S.tani.map(x => `<div class="bsad"><span class="${x.sayi ? "ok" : "no"}">${x.sayi ? "✓" : "·"}</span> ${esc(x.ad)} · HTTP ${esc(x.http)} · ${x.sayi == null ? "liste yok" : x.sayi + " kayıt"}${x.mesaj ? " · " + esc(x.mesaj) : ""}</div>`).join("")}</details>` : ""}</div>`;
     out.querySelectorAll("[data-bssil]").forEach(x => x.onclick = async () => {
       if (x.dataset.a !== "1") { x.dataset.a = "1"; x.textContent = "Emin misiniz? (cari hareketi de silinir)"; return; }
       x.disabled = true; const r = await bsIs("fatura_sil", null, { id: Number(x.dataset.bssil) }); toast(r.mesaj || (r.durum === "ok" ? "Silindi" : "Silinemedi"));
