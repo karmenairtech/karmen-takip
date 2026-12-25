@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "146"; TSH.o.v = APP_V;
+const APP_V = "147"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -11064,9 +11064,10 @@ async function mhFaturaKes(L, sonra) {
 // Bilsoft'ta satış faturası kes: önce önizleme (Bilsoft'a yazmaz), sonra kayıt; başarılı olunca kalemler "fatura kesildi" işaretlenir
 // e-Fatura senaryo seçimi: değerler Bilsoft'taki mevcut faturalardan okunur (Önizle ile gelir)
 function bsSenaryoAlan(W, ks) {
-  const B = ks && ks.senaryoBilgi && ks.senaryoBilgi.degerler, sn = Object.keys((B && B.eFaturaSenaryo) || {}), st = [...new Set(["TEMELFATURA", "TICARIFATURA", ...Object.keys((B && B.eFaturaSenaryoTipi) || {})])];
-  return `<div class="field"><label for="mbsSn">e-Fatura senaryosu</label><input id="mbsSn" list="mbsSnL" maxlength="40" placeholder="${B ? "Listeden seçin" : "Önce Önizle'ye basın"}" value="${esc(W._sn || "")}"><datalist id="mbsSnL">${sn.map(v => `<option value="${esc(v)}">${esc(v)} · ${B.eFaturaSenaryo[v]} faturada</option>`).join("")}</datalist></div>
-    <div class="field"><label for="mbsSt">Senaryo tipi <small class="note">yalnız e-fatura</small></label><select id="mbsSt"><option value="">— boş (e-arşiv) —</option>${st.map(v => `<option${W._st === v ? " selected" : ""}>${esc(v)}</option>`).join("")}</select></div>`;
+  // Bilsoft'taki faturalarda kullanılan değerler: E-Fatura (TEMELFATURA / TICARIFATURA) · E-Arşiv (EARSIVFATURA)
+  const ea = W._sn === "E-Arşiv";
+  return `<div class="field"><label for="mbsSn">e-Fatura senaryosu</label><select id="mbsSn"><option value="">— seçin —</option>${[["E-Fatura", "E-Fatura (alıcı e-fatura mükellefi)"], ["E-Arşiv", "E-Arşiv (mükellef değil)"]].map(([v, l]) => `<option value="${v}"${W._sn === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+    <div class="field"><label for="mbsSt">Senaryo tipi</label><select id="mbsSt"${ea ? " disabled" : ""}>${ea ? '<option selected>EARSIVFATURA</option>' : ["TICARIFATURA", "TEMELFATURA"].map(v => `<option${W._st === v ? " selected" : ""}>${v}</option>`).join("")}</select></div>`;
 }
 function bsSenaryoOrnek(I) {
   if (!I) return ""; if (I.hata) return `<div class="bsad note">Bilsoft'taki senaryo değerleri okunamadı: ${esc(I.hata)}</div>`;
@@ -11094,7 +11095,8 @@ async function mhBilsoftFatura(L) {
     const ciz = () => {
       const S = satirlar(), T = top(S), eksikKur = pbs.some(p => !(Number(kur[p]) > 0)), engel = !c.bsId ? "Bu cari Bilsoft'la eşleşmemiş. Önce Yetkilendirme → Bilsoft bağlantısı → Cari eşitleme'den eşleştirin." : fiyatsiz.length ? `${fiyatsiz.length} kalemin birim fiyatı yok (toplu fiyatlı ya da fiyatsız sipariş). Bilsoft faturası kalem fiyatıyla kesilir.` : eksikKur ? "Döviz kuru girin." : "";
       const ks = kuruSonuc && kuruSonuc.sonuc;
-      if (ks && ks.kuru && ks.senaryoBilgi && W._sn == null) { const cs = ks.senaryoBilgi.cariSon; if (cs) { W._sn = cs.senaryo; W._st = cs.senaryoTipi; } }
+      if (ks && ks.kuru && ks.senaryoBilgi && W._sn == null) { const cs = ks.senaryoBilgi.cariSon; if (cs && /^e-?fatura$/i.test(cs.senaryo)) { W._sn = "E-Fatura"; W._st = ["TEMELFATURA", "TICARIFATURA"].includes(cs.senaryoTipi) ? cs.senaryoTipi : "TICARIFATURA"; } else if (cs && /ar[sş]iv/i.test(cs.senaryo)) W._sn = "E-Arşiv"; }
+      if (W._sn === "E-Fatura" && !["TEMELFATURA", "TICARIFATURA"].includes(W._st)) W._st = "TICARIFATURA";
       W.innerHTML = `<label>Bilsoft'ta satış faturası kes</label>
         <p class="note" style="margin:0 0 10px"><b>${esc(c.unvan || L[0].s.cariAd || "")}</b>${c.bsId ? ` · Bilsoft cari ${esc(c.muhasebeKod || "#" + c.bsId)}` : ' · <b class="late">Bilsoft eşleşmesi yok</b>'} · ${sipler.map(s => esc(s.no)).join(", ")}</p>
         <div class="fgrid" style="gap:10px"><div class="field"><label for="mbsT">Fatura tarihi</label><input id="mbsT" type="date" value="${esc(W._t || TODAY)}"></div>
@@ -11122,7 +11124,7 @@ async function mhBilsoftFatura(L) {
       W.querySelectorAll("[data-kur]").forEach(i => i.onchange = () => { sakla(); kur[i.dataset.kur] = i.value; kuruSonuc = null; ciz(); });
       ["#mbsT", "#mbsI", "#mbsA"].forEach(s => W.querySelector(s).onchange = () => { sakla(); if (s === "#mbsT") { kuruSonuc = null; ciz(); } });
       ["#mbsSn", "#mbsSt"].forEach(s => { const e = W.querySelector(s); if (e) e.onchange = () => { sakla(); ciz(); }; });
-      W.querySelectorAll("[data-sn]").forEach(b => b.onclick = () => { W._sn = b.dataset.sn; if (b.dataset.st != null) W._st = b.dataset.st; ciz(); });
+      W.querySelectorAll("[data-sn]").forEach(b => b.onclick = () => { const v = b.dataset.sn; W._sn = /ar[sş]iv/i.test(v) ? "E-Arşiv" : /fatura/i.test(v) ? "E-Fatura" : ""; if (b.dataset.st) W._st = b.dataset.st; ciz(); });
       const sb = W.querySelector("#mbsSil"); if (sb) sb.onclick = async () => { if (sb.dataset.a !== "1") { sb.dataset.a = "1"; sb.textContent = "Emin misiniz? Tekrar basın (cari hareketi de silinir)"; return; }
         sb.disabled = true; const id = ks.faturaId, d = await bsIs("fatura_sil", null, { id });
         if (d.durum === "ok") { try { for (let i = 0; i < L.length; i += 400) { const b = writeBatch(fs); L.slice(i, i + 400).forEach(r => b.delete(doc(fs, "muhasebe_fatura", r.id))); await b.commit(); } toast("Taslak silindi, ERP'de faturalanmamış duruma döndü"); }
@@ -11131,7 +11133,7 @@ async function mhBilsoftFatura(L) {
       W.querySelector("#mbsX").onclick = () => done(false);
       const gonder = async kuru => { sakla(); calis = true; kuruSonuc = { mesaj: kuru ? "Önizleme hazırlanıyor…" : "Bilsoft'a kaydediliyor…" }; ciz();
         const S2 = satirlar(), T2 = top(S2), s0 = sipler[0];
-        const p = { bsCariId: c.bsId, tarih: W._t || TODAY, vadeGun: Number(c.vade) || 0, senaryo: W._sn || "-", senaryoTipi: W._st || "", efTip: "SATIS", aciklama: W._a || "", irsaliyeNo: W._i || "", siparisNo: sipler.map(s => s.no).join(", "), siparisTarihi: sipler.length === 1 && s0.tarih ? s0.tarih : "", yazi: tkYazi(Math.round(T2.genel * 100) / 100, "TRY"),
+        const p = { bsCariId: c.bsId, tarih: W._t || TODAY, vadeGun: Number(c.vade) || 0, senaryo: W._sn || "-", senaryoTipi: W._sn === "E-Arşiv" ? "EARSIVFATURA" : W._st || "", efTip: "SATIS", aciklama: W._a || "", irsaliyeNo: W._i || "", siparisNo: sipler.map(s => s.no).join(", "), siparisTarihi: sipler.length === 1 && s0.tarih ? s0.tarih : "", yazi: tkYazi(Math.round(T2.genel * 100) / 100, "TRY"),
           kalemler: S2.map(({ pb, ...x }) => x) };
         const d = await bsIs(kuru ? "fatura_kuru" : "fatura", null, p); calis = false; kuruSonuc = d;
         if (!kuru && d.durum === "ok" && d.sonuc && !d.sonuc.kuru) {

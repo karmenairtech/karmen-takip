@@ -134,13 +134,16 @@ async function faturaKes(p, kuru) {
   // Taslak: evrak no, e-fatura no ve durum boş gider; numarayı Bilsoft ekranından onaya gönderilince entegratör verir
   const ev = { no: "", kaynak: "Bilsoft onayında entegratör verir" };
   const uuid = require("crypto").randomUUID(); // e-fatura ETTN: Bilsoft eFaturaNo alanında tutar, boşsa "Uuid boş olamaz" hatası verir
-  const senaryo = String(p.senaryo || "").trim(), senaryoTipi = String(p.senaryoTipi || "").trim(), efTip = String(p.efTip || "SATIS").trim();
+  let senaryoTipi = String(p.senaryoTipi || "").trim(); const senaryo = String(p.senaryo || "").trim(), efTip = String(p.efTip || "SATIS").trim();
   if (!senaryo) throw new Error("e-Fatura senaryosu seçilmedi (boş giderse fatura kağıt fatura olarak kaydedilir)");
+  if (!kuru && !["E-Fatura", "E-Arşiv"].includes(senaryo)) throw new Error("Senaryo E-Fatura ya da E-Arşiv olmalı");
+  if (senaryo === "E-Arşiv") senaryoTipi = "EARSIVFATURA";
+  else if (senaryo === "E-Fatura" && !["TEMELFATURA", "TICARIFATURA"].includes(senaryoTipi)) throw new Error("E-Fatura için senaryo tipi TEMELFATURA ya da TICARIFATURA olmalı");
   const aciklama = String(p.aciklama || "").slice(0, 500);
   const govde = { id: 0, cariId: cr.id, cariKod: cr.cariKod || "", unvan: cr.faturaUnvan || "", vd: cr.vergiDairesi || "", vn: cr.vergiNo || "", adres: cr.faturaAdres || cr.adres || "", il: cr.faturaIl || "", ilce: cr.faturaIlce || "",
     tel: cr.tel || "", cep: cr.cep || "", cariMail: cr.mail || "", yetkili: cr.yetkili || "", postakodu: cr.postakodu || "",
     fatTarih: ft, sevkTarih: ft, saat, faturaTuru: "SATIŞ FATURASI", odemeSekli: "Açık Hesap", evrakNo: "",
-    eFaturaSenaryo: senaryo, eFaturaTipi: efTip, eFaturaSenaryoTipi: senaryoTipi, eFaturaDurum: "Taslak", eFaturaNo: uuid,
+    eFaturaSenaryo: senaryo, eFaturaTipi: efTip, eFaturaSenaryoTipi: senaryoTipi, eFaturaDurum: "", eFaturaNo: uuid,
     toplam: net, kdv: r2(kdvT), gtoplam: genel, iskonto: r2(iskT), yazi: String(p.yazi || ""), aciklama, kullaniciAdi: kul, subeAdi: sube,
     siparisNo: String(p.siparisNo || "").slice(0, 60), irsaliyeNo: String(p.irsaliyeNo || "").slice(0, 120), ...(p.siparisTarihi ? { siparisTarihi: p.siparisTarihi + "T00:00:00" } : {}),
     cariKart: [{ id: cr.id, cariIsl: [{ cariId: cr.id, tarih: ft, vade, tip: "SATIŞ FATURASI", odemeSekli: "Açık Hesap", aciklama: `Satış faturası${p.siparisNo ? " · sipariş " + String(p.siparisNo).slice(0, 60) : ""}`, evrakNo: "", borc: genel, alacak: 0, kullaniciAdi: kul, subeAdi: sube }] }],
@@ -224,7 +227,7 @@ async function faturaSil(id) {
   const c = ayar(), t = await giris(c); id = Number(id); if (!(id > 0)) throw new Error("Fatura kimliği geçersiz");
   const f = await istek(c, "/api/Fatura/getbyid?id=" + id, null, t, "GET").then(r => nesneBul(r.j)).catch(() => null);
   if (!f || f.id == null) throw new Error("Fatura Bilsoft'ta bulunamadı (id " + id + ")");
-  if (/gönder|onay|kabul|basar|başar|kuyruk|gib/i.test(String(f.eFaturaDurum || ""))) throw new Error(`Bu fatura onaya/GİB'e gönderilmiş (${f.eFaturaNo || f.eFaturaDurum}); ERP'den silinemez`);
+  if (/gönder|onay|kabul|basar|başar|kuyruk|gib|işlem/i.test(String(f.eFaturaDurum || ""))) throw new Error(`Bu fatura onaya/GİB'e gönderilmiş (${f.eFaturaNo || f.eFaturaDurum}); ERP'den silinemez`);
   const r = await istek(c, "/api/Fatura/ControlDeleteById?entityId=" + id, null, t, "DELETE");
   if (hataMi(r)) throw new Error("Silinemedi: " + mesajOf(r));
   const geri = await istek(c, "/api/Fatura/getbyid?id=" + id, null, t, "GET").then(r => nesneBul(r.j)).catch(() => null);
