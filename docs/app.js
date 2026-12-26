@@ -64,7 +64,7 @@ const writeBatch = f => { const b = _writeBatch(f), c = b.commit.bind(b), Q = []
 
 /* ================= Sürüm kontrolü ================= */
 // index.html ile app.js farklı sürümden gelirse (tarayıcı/GitHub önbelleği) sayfayı bir kez tazele
-const APP_V = "148"; TSH.o.v = APP_V;
+const APP_V = "149"; TSH.o.v = APP_V;
 (() => {
   const m = document.querySelector('meta[name="app-version"]');
   const k = "karmen-reload-" + APP_V;
@@ -539,10 +539,12 @@ function render() {
   renderHome();
   const pm = MODULES.find(m => m.id === ROUTE && !m.active); if (pm) renderPh(pm);
   renderKpis(); tick();
-  $("#vList").setAttribute("aria-pressed", VIEW === "list"); $("#vTl").setAttribute("aria-pressed", VIEW === "tl"); $("#vPr").setAttribute("aria-pressed", VIEW === "pr");
+  $("#vList").setAttribute("aria-pressed", VIEW === "list"); $("#vTl").setAttribute("aria-pressed", VIEW === "tl"); $("#vPr").setAttribute("aria-pressed", VIEW === "pr"); $("#vTp").setAttribute("aria-pressed", VIEW === "tp");
   $("#vPr").hidden = prLvl() === "none"; if (VIEW === "pr" && prLvl() === "none") VIEW = "list";
-  { const pj = document.querySelector('[aria-label="İş durumu"]'); if (pj) pj.hidden = VIEW === "pr"; $("#sortInfo").hidden = VIEW === "pr"; $("#addBtn").style.display = VIEW === "pr" ? "none" : ""; if (VIEW === "pr") $("#clearF").hidden = true; }
+  $("#vTp").hidden = !tpErisim(); if (VIEW === "tp" && !tpErisim()) VIEW = "list";
+  { const ozel = VIEW === "pr" || VIEW === "tp", pj = document.querySelector('[aria-label="İş durumu"]'); if (pj) pj.hidden = ozel; $("#sortInfo").hidden = ozel; $("#addBtn").style.display = ozel ? "none" : ""; if (ozel) $("#clearF").hidden = true; }
   if (VIEW === "pr") { renderPR(); return; }
+  if (VIEW === "tp") { renderTP(); return; }
   { const T = state.tasks, nb = T.filter(t => info(t).p >= 100).length;
     document.querySelectorAll("[data-pjd]").forEach(b => { b.setAttribute("aria-pressed", PJ_DURUM === b.dataset.pjd); const n = b.dataset.pjd === "acik" ? T.length - nb : b.dataset.pjd === "bitti" ? nb : T.length; const sm = b.querySelector("small"); if (sm) sm.textContent = n; }); }
   const v = $("#view");
@@ -2391,6 +2393,7 @@ on("#addBtn", () => openDrawer(null));
 on("#vList", () => setView("list"));
 on("#vTl", () => setView("tl"));
 on("#vPr", () => setView("pr"));
+on("#vTp", () => setView("tp"));
 document.querySelectorAll("[data-pjd]").forEach(b => b.onclick = () => { PJ_DURUM = b.dataset.pjd; render(); });
 on("#clearF", () => { for (const k in F) F[k] = ""; render(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && msgOpen()) markReadSoon(); });
@@ -10383,6 +10386,118 @@ function prTile(m) {
       <div><div class="nm">${esc(m.name)}</div><div class="ds">${esc(m.desc)}</div>
         <div class="stats">${PR.hazir ? `<span>${A.length} açık problem</span>${kr ? `<span class="alert">${kr} yüksek/kritik</span>` : ""}${g ? `<span class="alert">${g} geciken</span>` : ""}` : "<span>Yükleniyor…</span>"}</div></div></a>`;
 }
+/* ================= Proje takip · HAFTALIK TOPLANTI NOTLARI =================
+   Koleksiyon "toplanti". Erişim: yöneticiler + Yetkilendirme'de "toplanti" işaretli kişiler (config/access members[e].toplanti). */
+const TP = { L: [], hazir: false, unsub: null, hata: "", q: "" };
+const TP_DUR = [["acik", "Açık", "○"], ["tamam", "Tamam", "✓"], ["bilgi", "Bilgi", "i"]];
+const TP_ILK_EKIP = [/hasan\s+h[üu]seyin/i, /kadir\s+k[ıi]r[ıi]c[ıi]/i, /abdullah\s+[çc]etinkaya/i];
+const tpErisim = () => !!ME && (isAdmin() || !!(state.access && Object.values(state.access).some(e => e && e.name === ME.name && e.toplanti)) || !!(ME.toplanti));
+const tpAcikSay = t => (t.maddeler || []).filter(m => m.d === "acik").length;
+function tpWatch() {
+  if (TP.unsub || !ME || !tpErisim()) return;
+  TP.unsub = onSnapshot(collection(fs, "toplanti"), s => { TP.L = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.tarih).localeCompare(String(a.tarih)) || (b.at || 0) - (a.at || 0)); TP.hazir = true; TP.hata = "";
+      tpIlkKurulum(); if (ROUTE === "proje" && VIEW === "tp") renderTP(); },
+    e => { TP.hata = e.code || e.message; TP.hazir = true; TP.unsub = null; if (ROUTE === "proje" && VIEW === "tp") renderTP(); });
+}
+// İlk açılışta (yönetici): erişimi 3 kişiye ver — bir kez (kimse işaretli değilse)
+async function tpIlkKurulum() {
+  if (!isAdmin() || TP._kur) return; TP._kur = true;
+  try {
+    const A = state.access || {}, ch = {};
+    if (!Object.values(A).some(e => e && e.toplanti)) Object.entries(A).forEach(([em, e]) => { if (e && e.name && TP_ILK_EKIP.some(r => r.test(e.name))) ch[em] = { toplanti: true }; });
+    if (Object.keys(ch).length) await setDoc(doc(fs, "config", "access"), { members: ch }, { merge: true });
+  } catch (e) { console.warn("toplantı ilk kurulum", e); }
+}
+function renderTP() {
+  tpWatch();
+  const v = $("#view"); if (!v || ROUTE !== "proje" || VIEW !== "tp") return;
+  const q = araFold(TP.q), L = TP.L.filter(t => !q || araFold([t.tarih, t.baslik, t.katilimci, ...(t.maddeler || []).map(m => [m.bolum, m.m, m.sorumlu].join(" "))].join(" ")).includes(q));
+  const acik = TP.L.flatMap(t => (t.maddeler || []).filter(m => m.d === "acik").map(m => ({ t, m })));
+  v.innerHTML = `<div class="toolbar"><div class="tleft"><input type="search" class="f" id="tpQ" placeholder="Toplantı notlarında ara…" value="${esc(TP.q)}" style="max-width:320px"></div>
+      <div class="filters">${isAdmin() ? '<button class="btn ghost" type="button" id="tpErs">Erişim</button>' : ""}<button class="btn" type="button" id="tpYeni">+ Yeni toplantı</button></div></div>
+    ${TP.hata ? `<div class="bsres bs-hata"><b>Toplantı notları okunamadı: ${esc(TP.hata)}</b><span>Güvenlik kuralları yüklenmemiş olabilir (firebase deploy --only firestore:rules).</span></div>` : ""}
+    ${!TP.hazir ? '<div class="empty"><h3>Yükleniyor…</h3></div>' : `<div class="tp-wrap"><div class="tp-list">${L.length ? L.map(t => { const n = (t.maddeler || []).length, a = tpAcikSay(t), ok = (t.maddeler || []).filter(m => m.d === "tamam").length;
+        return `<button type="button" class="tp-row" data-tpo="${esc(t.id)}"><div class="tp-d"><b>${esc(fmtS(t.tarih))}</b><span class="note">${esc(t.baslik || "Toplantı")}</span></div>
+          <div class="tp-m">${esc([...new Set((t.maddeler || []).map(m => m.bolum).filter(Boolean))].join(" · "))}</div>
+          <div class="tp-s"><span class="tp-b acik">${a} açık</span><span class="tp-b tamam">${ok} tamam</span><span class="note">${n} madde</span></div></button>`; }).join("") : '<div class="empty"><h3>Kayıt yok</h3><p><b>+ Yeni toplantı</b> ile ilk notu ekleyin.</p></div>'}</div>
+      <aside class="tp-side"><h3>Açık maddeler <small>${acik.length}</small></h3>${acik.length ? acik.slice(0, 40).map(({ t, m }) => `<button type="button" class="tp-am" data-tpo="${esc(t.id)}"><span>${esc(m.m)}</span><span class="note">${esc(fmtS(t.tarih))}${m.bolum ? " · " + esc(m.bolum) : ""}${m.sorumlu ? " · " + esc(m.sorumlu) : ""}${m.termin ? " · termin " + esc(fmtS(m.termin)) : ""}</span></button>`).join("") : '<p class="note">Açık madde yok.</p>'}</aside></div>`}`;
+  { const qi = $("#tpQ"); qi.oninput = () => { TP.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { renderTP(); const n = $("#tpQ"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); }; }
+  v.querySelectorAll("[data-tpo]").forEach(b => b.onclick = () => tpAc(b.dataset.tpo));
+  $("#tpYeni").onclick = () => tpAc(null);
+  { const e = $("#tpErs"); if (e) e.onclick = tpErisimDuzenle; }
+}
+async function tpErisimDuzenle() {
+  const M = Object.entries(state.access || {}).filter(([, e]) => e && e.name && e.role !== "admin").sort((a, b) => a[1].name.localeCompare(b[1].name, "tr"));
+  const sec = await spModal(`<label>Toplantı notları erişimi</label><p class="note" style="margin:0 0 10px">Yöneticiler her zaman görür. İşaretlenen kişiler notları görüp düzenleyebilir.</p>
+    <div class="seek">${M.map(([em, e], i) => `<label class="chk"><input type="checkbox" data-i="${i}"${e.toplanti ? " checked" : ""}><span>${esc(e.name)}</span></label>`).join("")}</div>
+    <div class="r"><button type="button" class="btn ghost" id="tpeC">Vazgeç</button><button type="button" class="btn" id="tpeO">Kaydet</button></div>`, (h, done) => {
+    h.querySelector("#tpeC").onclick = () => done(null); h.querySelector("#tpeO").onclick = () => done([...h.querySelectorAll("[data-i]")].map(x => x.checked)); });
+  if (!sec) return; const ch = {}; M.forEach(([em, e], i) => { if (!!e.toplanti !== sec[i]) ch[em] = { toplanti: sec[i] }; });
+  if (!Object.keys(ch).length) return;
+  try { await setDoc(doc(fs, "config", "access"), { members: ch }, { merge: true }); toast("Erişim kaydedildi"); } catch (x) { toast("Kaydedilemedi: " + writeErr(x)); }
+}
+function tpAc(id) {
+  const t0 = id ? TP.L.find(x => x.id === id) : null; if (id && !t0) return;
+  const son = TP.L[0];
+  const T = t0 ? JSON.parse(JSON.stringify(t0)) : { tarih: TODAY, baslik: "Haftalık toplantı", katilimci: son ? son.katilimci || "" : "",
+    maddeler: son ? (son.maddeler || []).filter(m => m.d === "acik").map((m, i) => ({ ...m, k: "d" + Date.now().toString(36) + i, devir: fmtS(son.tarih) })) : [] };
+  let kirli = !t0 && T.maddeler.length > 0;
+  $("#drawerHost").innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="tpdT" style="width:min(1000px,100%)">
+    <div class="dh"><h2 id="tpdT">${t0 ? "Toplantı · " + esc(fmtS(t0.tarih)) : "Yeni toplantı"}</h2><div style="display:flex;gap:8px">${t0 ? '<button class="btn ghost sm" type="button" id="tpdP">Yazdır</button>' : ""}<button class="x" id="tpdX" aria-label="Kapat">×</button></div></div><div class="db" id="tpdB"></div>
+    <div class="df"><div>${t0 && isAdmin() ? '<button class="btn ghost danger" type="button" id="tpdS">Sil</button>' : ""}</div><div style="display:flex;gap:8px"><button class="btn ghost" type="button" id="tpdC">Kapat</button><button class="btn" type="button" id="tpdK">Kaydet</button></div></div></aside>`;
+  const kapat = () => { if (kirli && !confirm("Kaydedilmemiş değişiklikler var. Kapatılsın mı?")) return; closeDrawer(); };
+  $("#scrim").onclick = kapat; $("#tpdX").onclick = kapat; $("#tpdC").onclick = kapat;
+  const topla = () => { const B = $("#tpdB"); T.tarih = B.querySelector("#tpT").value || TODAY; T.baslik = B.querySelector("#tpB").value.trim(); T.katilimci = B.querySelector("#tpK").value.trim();
+    B.querySelectorAll("[data-tpm]").forEach(r => { const m = T.maddeler.find(x => x.k === r.dataset.tpm); if (!m) return; m.m = r.querySelector(".tpm-m").value.trim(); m.sorumlu = r.querySelector(".tpm-s").value.trim(); m.termin = r.querySelector(".tpm-t").value; }); };
+  const ciz = () => {
+    const bol = [...new Set(T.maddeler.map(m => m.bolum || "Genel"))];
+    $("#tpdB").innerHTML = `<div class="fgrid"><div class="field"><label for="tpT">Tarih</label><input type="date" id="tpT" value="${esc(T.tarih)}"></div><div class="field"><label for="tpB">Başlık</label><input id="tpB" maxlength="120" value="${esc(T.baslik || "")}"></div></div>
+      <div class="field"><label for="tpK">Katılımcılar</label><input id="tpK" maxlength="400" placeholder="Örn. Mustafa, Hasan Hüseyin, Kadir, Abdullah" value="${esc(T.katilimci || "")}"></div>
+      ${bol.map(b => `<section class="tp-bol"><div class="tp-bh"><input class="tp-bad" data-bol="${esc(b)}" value="${esc(b)}" aria-label="Bölüm adı"><button type="button" class="btn ghost sm" data-tpek="${esc(b)}">+ Madde</button></div>
+        ${T.maddeler.filter(m => (m.bolum || "Genel") === b).map(m => { const di = TP_DUR.findIndex(x => x[0] === m.d); return `<div class="tp-mr tp-${esc(m.d)}" data-tpm="${esc(m.k)}">
+          <button type="button" class="tp-du" data-tpd="${esc(m.k)}" title="Durum: ${esc(TP_DUR[di < 0 ? 0 : di][1])} (değiştirmek için tıklayın)">${TP_DUR[di < 0 ? 0 : di][2]}</button>
+          <textarea class="tpm-m" rows="1" maxlength="1000" placeholder="Madde">${esc(m.m || "")}</textarea>
+          <input class="tpm-s" maxlength="60" placeholder="Sorumlu" value="${esc(m.sorumlu || "")}"><input class="tpm-t" type="date" value="${esc(m.termin || "")}" aria-label="Termin">
+          <button type="button" class="x" data-tpx="${esc(m.k)}" aria-label="Maddeyi sil">×</button>${m.devir ? `<span class="note tp-dv">${esc(m.devir)} toplantısından devir</span>` : ""}</div>`; }).join("")}</section>`).join("")}
+      <details class="tp-akt"${T.maddeler.length ? "" : " open"}><summary>Metinden aktar</summary><p class="note" style="margin:6px 0">Her satır bir madde. <b>Bölüm adı:</b> iki nokta ile biten satır · sonu <b>✓</b> olan madde tamam · <b>(bilgi)</b> ile biten madde bilgi notu.</p>
+        <textarea id="tpAkT" rows="8" placeholder="Genel sorunlar:&#10;- Sevkiyat tableti garantiden gelecek.&#10;- Depo ✓"></textarea><button type="button" class="btn ghost sm" id="tpAkB" style="margin-top:6px">Maddelere ekle</button></details>
+      <div style="display:flex;gap:8px;align-items:center"><input class="f" id="tpYb" placeholder="Yeni bölüm adı" style="max-width:260px"><button type="button" class="btn ghost sm" id="tpYbB">+ Bölüm ekle</button>
+        <span class="note">Durum düğmesi: ○ açık · ✓ tamam · i bilgi</span></div>`;
+    const B = $("#tpdB");
+    B.oninput = () => { kirli = true; };
+    B.querySelectorAll("textarea.tpm-m").forEach(a => { const f = () => { a.style.height = "auto"; a.style.height = a.scrollHeight + "px"; }; f(); a.addEventListener("input", f); });
+    B.querySelectorAll("[data-tpd]").forEach(x => x.onclick = () => { topla(); const m = T.maddeler.find(y => y.k === x.dataset.tpd); const i = TP_DUR.findIndex(y => y[0] === m.d); m.d = TP_DUR[(i + 1) % TP_DUR.length][0]; kirli = true; ciz(); });
+    B.querySelectorAll("[data-tpx]").forEach(x => x.onclick = () => { topla(); T.maddeler = T.maddeler.filter(y => y.k !== x.dataset.tpx); kirli = true; ciz(); });
+    B.querySelectorAll("[data-tpek]").forEach(x => x.onclick = () => { topla(); const k = "n" + Date.now().toString(36); T.maddeler.push({ k, bolum: x.dataset.tpek, m: "", d: "acik", sorumlu: "", termin: "" }); kirli = true; ciz(); const r = B.querySelector(`[data-tpm="${k}"] textarea`); if (r) r.focus(); });
+    B.querySelectorAll(".tp-bad").forEach(x => x.onchange = () => { topla(); const y = x.value.trim() || "Genel"; T.maddeler.forEach(m => { if ((m.bolum || "Genel") === x.dataset.bol) m.bolum = y; }); kirli = true; ciz(); });
+    $("#tpAkB").onclick = () => { topla(); let bolum = "Genel", n = 0;
+      $("#tpAkT").value.split(/\r?\n/).map(x => x.trim()).filter(Boolean).forEach((x, i) => {
+        if (/:$/.test(x) && !/^[-*•]/.test(x)) { bolum = x.replace(/:$/, "").replace(/^#+\s*/, "").trim() || "Genel"; return; }
+        let m = x.replace(/^[-*•]\s*/, ""), d = "acik";
+        if (/(✓|✔|\[x\])\s*$/i.test(m)) { d = "tamam"; m = m.replace(/(✓|✔|\[x\])\s*$/i, "").trim(); }
+        else if (/\(bilgi\)\s*$/i.test(m)) { d = "bilgi"; m = m.replace(/\(bilgi\)\s*$/i, "").trim(); }
+        if (m) { T.maddeler.push({ k: "a" + Date.now().toString(36) + i, bolum, m, d, sorumlu: "", termin: "" }); n++; } });
+      kirli = true; ciz(); toast(n + " madde eklendi"); };
+    $("#tpYbB").onclick = () => { topla(); const ad = $("#tpYb").value.trim(); if (!ad) return; const k = "n" + Date.now().toString(36); T.maddeler.push({ k, bolum: ad, m: "", d: "acik", sorumlu: "", termin: "" }); kirli = true; ciz(); };
+  };
+  ciz();
+  $("#tpdK").onclick = async () => {
+    topla(); const veri = { tarih: T.tarih, baslik: T.baslik || "Toplantı", katilimci: T.katilimci || "", maddeler: T.maddeler.filter(m => m.m).map(m => ({ k: m.k, bolum: m.bolum || "Genel", m: m.m, d: m.d || "acik", sorumlu: m.sorumlu || "", termin: m.termin || "", ...(m.devir ? { devir: m.devir } : {}) })), updatedAt: Date.now(), updatedBy: ME.name };
+    try { if (t0) await setDoc(doc(fs, "toplanti", t0.id), veri, { merge: true }); else await addDoc(collection(fs, "toplanti"), { ...veri, at: Date.now(), by: ME.name });
+      kirli = false; toast("Toplantı notu kaydedildi"); closeDrawer(); } catch (x) { toast(writeErr(x)); }
+  };
+  { const s = $("#tpdS"); if (s) s.onclick = async () => { if (!confirm("Bu toplantı notu silinsin mi?")) return; try { await deleteDoc(doc(fs, "toplanti", t0.id)); kirli = false; closeDrawer(); toast("Silindi"); } catch (x) { toast(writeErr(x)); } }; }
+  { const p = $("#tpdP"); if (p) p.onclick = () => tpYazdir(TP.L.find(x => x.id === id) || t0); }
+}
+function tpYazdir(t) {
+  const bol = [...new Set((t.maddeler || []).map(m => m.bolum || "Genel"))], d = m => (TP_DUR.find(x => x[0] === m.d) || TP_DUR[0]);
+  const w = window.open("", "_blank"); if (!w) { toast("Açılır pencere engellendi"); return; }
+  w.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Toplantı ${esc(fmtS(t.tarih))}</title><style>body{font:13px Arial,sans-serif;margin:28px;color:#111}h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:18px 0 6px;border-bottom:2px solid #0F6FD1;padding-bottom:3px}table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ddd;padding:5px 6px;vertical-align:top}.d{width:60px;font-weight:700}.tamam{color:#067647}.acik{color:#b42318}.bilgi{color:#555}.n{color:#666;font-size:12px}</style></head><body>
+    <h1>${esc(t.baslik || "Toplantı")} · ${esc(fmtS(t.tarih))}</h1>${t.katilimci ? `<div class="n">Katılımcılar: ${esc(t.katilimci)}</div>` : ""}
+    ${bol.map(b => `<h2>${esc(b)}</h2><table>${(t.maddeler || []).filter(m => (m.bolum || "Genel") === b).map(m => `<tr><td class="d ${esc(m.d)}">${d(m)[2]} ${esc(d(m)[1])}</td><td>${esc(m.m)}</td><td class="n" style="width:140px">${esc(m.sorumlu || "")}</td><td class="n" style="width:90px">${m.termin ? esc(fmtS(m.termin)) : ""}</td></tr>`).join("")}</table>`).join("")}
+    <script>setTimeout(()=>print(),300)<\/script></body></html>`); w.document.close();
+}
+
 function renderPR() {
   prWatch();
   const v = $("#view"); if (!v || ROUTE !== "proje" || VIEW !== "pr") return;

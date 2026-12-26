@@ -43,6 +43,13 @@ service cloud.firestore {
     // ---- Problemler (üretim problemleri ve çözüm ekipleri) ----
     // Seviye açıkça verilmemişse herkes "Kullanıcı": problem açabilir, kendi açtığı / sorumlusu ya da ekibinde olduğu problemi düzenler. Düzenleyici hepsini düzenler.
     function prLvl() { return isAdmin() ? 'edit' : (hasEntry() ? (legacy() ? 'use' : me().mods.get('problem', 'use')) : 'none'); }
+    // Haftalık toplantı notları: yöneticiler + Yetkilendirme'de "toplanti" işaretli kişiler
+    function tpOk() { return isAdmin() || (hasEntry() && me().get('toplanti', false) == true); }
+    match /toplanti/{id} {
+      allow read: if tpOk();
+      allow create, update: if tpOk() && request.resource.data.tarih is string && request.resource.data.maddeler is list && request.resource.data.maddeler.size() <= 300;
+      allow delete: if isAdmin();
+    }
     match /problem/{id} {
       allow read: if prLvl() != 'none';
       allow create: if prLvl() in ['use', 'edit'] && request.resource.data.acanUid == request.auth.uid
